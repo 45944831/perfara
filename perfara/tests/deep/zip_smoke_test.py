@@ -32,7 +32,7 @@ import urllib.request
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DEMO_UIDS = ("perfara123", "wonderxu")
+DEMO_UIDS = ("perfara123", "perfara-super-test")
 
 results = []
 

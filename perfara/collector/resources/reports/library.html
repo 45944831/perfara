@@ -11,6 +11,16 @@
   }
 </script>
 <script>
+  /**
+   * 全文件唯一的 HTML 转义实现（C-03，与 perf.html 同款）。
+   * 原先本文件并存 esc() / escapeHtml() 两套等价工具（弱网/参数说明侧与主渲染侧
+   * 各写一份），后续只改一处就会出现「有的字段转义、有的没转义」的漂移。
+   */
+  window.__perfaraEscapeHtml = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
   if (typeof echarts === 'undefined') {
     window.echarts = {
       init: function () {
@@ -158,9 +168,27 @@ body {
   padding: 12px 14px;
   cursor: pointer;
   transition: border-color .15s, background .15s, transform .15s;
+  /* P-02：屏外卡片跳过布局与绘制，渲染上限之外的卡片也不会拖慢滚动 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 190px;
 }
 .card:hover { border-color: #3d465c; background: #191d27; }
 .card.is-selected { border-color: var(--accent); background: #18202f; }
+
+/* P-02：网格分页按钮（跨整行） */
+.grid-more {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin: 8px 0 4px;
+  padding: 9px 18px;
+  background: var(--bg2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 13px;
+  cursor: pointer;
+}
+.grid-more:hover { border-color: var(--accent); }
 
 .card-head { display: flex; align-items: flex-start; gap: 10px; }
 .card-check {
@@ -885,10 +913,9 @@ td.worst::after { content: ' ▼'; font-size: 9px; opacity: .8; }
     '采集开销': 'overhead', 'overhead': 'overhead',
   };
 
+  // C-03：转义统一走全文件唯一实现（见首块 window.__perfaraEscapeHtml）
   function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
+    return window.__perfaraEscapeHtml(s);
   }
 
   function keyOf(name) {
@@ -991,8 +1018,18 @@ td.worst::after { content: ' ▼'; font-size: 9px; opacity: .8; }
 })();
 </script>
 
-<!-- 报告索引：由主进程在每次归档时写入（history/index.js） -->
-<script src="history/index.js" onerror="window.__noIndex = true"></script>
+<!-- REPORT_INDEX_FALLBACK：导出对比包时整段替换为内联 var reportIndex（见 main.js
+     buildSharedCompareHtml）。S-01：history/index.js 在运行时生成且用户可写，客户端内
+     打开（有 preload、有 IPC 权限）时绝不执行它，改由下方 init() 经
+     window.reportLib.historyIndex() 读主进程的 index.json；仅浏览器直接打开
+     （无 preload、无 IPC 能力）的预览/测试场景才同步加载它，此时注入的脚本拿不到主进程能力。 -->
+<script>
+// 只有「拿不到 historyIndex 能力」时才退回执行 index.js：测试/浏览器预览的
+// reportLib 可能只有部分方法，不能因为 reportLib 存在就跳过索引加载。
+if (!window.reportLib || typeof window.reportLib.historyIndex !== 'function') {
+  document.write('<script src="history/index.js" onerror="window.__noIndex = true"><\/script>');
+}
+</script>
 
 <script>
 'use strict';
@@ -1043,12 +1080,19 @@ const CHARTS = [
   { key: 'cswitch',   title: '上下文切换', unit: '次/s', color: '#9b8cff' },
 ];
 
+// P-02：网格一次渲染多少张卡片（超出部分由「加载更多」按钮追加）。
+// 报告库索引条数随归档次数线性增长，全量建 DOM + 逐卡算 KPI 在数百份时会明显卡顿。
+const GRID_PAGE_SIZE = 60;
+
 const state = {
   reports: [],          // 索引元数据
   selected: new Set(),  // 选中的 id
   cache: new Map(),     // id → 完整 payload
   charts: [],           // echarts 实例，切换时销毁
   xlsxIds: new Set(),   // 存在同名 history/<id>.xlsx 的报告（旧报告没有，不显示入口）
+  // P-02：网格渲染上限。一次只渲染前 N 张卡片，底部给「加载更多」；
+  // 归档累积到几百份后，全量建 DOM + 逐卡算 KPI 会明显卡顿。
+  gridLimit: GRID_PAGE_SIZE,
 };
 
 // ─── 采集参数适配 ────────────────────────────────────────────────────────────
@@ -1378,7 +1422,9 @@ function renderGrid() {
   }
 
   grid.innerHTML = '';
-  for (const rep of reports) {
+  // P-02：一次只渲染前 state.gridLimit 张，其余由底部「加载更多」追加。
+  const shown = reports.slice(0, state.gridLimit);
+  for (const rep of shown) {
     const kpi = reportKpi(rep);
     const card = document.createElement('div');
     card.className = 'card' + (state.selected.has(rep.id) ? ' is-selected' : '');
@@ -1398,7 +1444,7 @@ function renderGrid() {
 
     card.innerHTML = [
       '<div class="card-head">',
-      '  <input type="checkbox" class="card-check"' + (state.selected.has(rep.id) ? ' checked' : '') + ' />',
+      '  <input type="checkbox" class="card-check" aria-label="选择这份报告"' + (state.selected.has(rep.id) ? ' checked' : '') + ' />',
       '  <div class="card-title">',
       '    <div class="card-time">' + escapeHtml(rep.createdAtLocal || rep.createdAt || '') + '</div>',
       '    <div class="card-sub">',
@@ -1446,6 +1492,18 @@ function renderGrid() {
 
     grid.appendChild(card);
   }
+  // P-02：还有没渲染出来的报告 → 给一个「加载更多」，并说明还剩多少。
+  if (reports.length > shown.length) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'grid-more';
+    more.textContent = `加载更多（还有 ${reports.length - shown.length} 份）`;
+    more.addEventListener('click', () => {
+      state.gridLimit += GRID_PAGE_SIZE;
+      renderGrid();
+    });
+    grid.appendChild(more);
+  }
   if (window.MetricInfo) MetricInfo.decorate(grid);
 }
 
@@ -1489,10 +1547,9 @@ function kpiCell(label, value, unit, infoKey) {
     '</div></div>';
 }
 
+/** 唯一的对外转义入口：C-03 起所有转义都委托首块的 window.__perfaraEscapeHtml */
 function escapeHtml(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-  ));
+  return window.__perfaraEscapeHtml(s);
 }
 
 // ─── 选择逻辑 ───────────────────────────────────────────────────────────────
@@ -2449,9 +2506,14 @@ const resetBtn = $('f-reset');
 if (resetBtn) resetBtn.addEventListener('click', resetFilter);
 
 let _resizeTimer = 0;
+let _lastW = -1, _lastH = -1;
 window.addEventListener('resize', () => {
   clearTimeout(_resizeTimer);
   _resizeTimer = setTimeout(() => {
+    // 高度不变时（仅横向拖动分隔条/滚动条出现）不必重排画布
+    const w = window.innerWidth, h = window.innerHeight;
+    if (w === _lastW && h === _lastH) return;
+    _lastW = w; _lastH = h;
     for (const c of state.charts) { try { c.resize(); } catch (_) {} }
   }, 120);
 });
@@ -2466,22 +2528,49 @@ window.addEventListener('resize', () => {
     document.body.classList.add('no-location');
   }
 
-  const raw = (typeof reportIndex !== 'undefined' && Array.isArray(reportIndex)) ? reportIndex : [];
-  // 时间倒序：最新的一份排在最前面（索引里 createdAt 格式不统一，按 id 还原时间）
-  state.reports = sortReportsDesc(raw);
-  renderFilterOptions();
-  renderGrid();
-  updateToolbar();
+  function applyIndex(raw) {
+    // 时间倒序：最新的一份排在最前面（索引里 createdAt 格式不统一，按 id 还原时间）
+    state.reports = sortReportsDesc(Array.isArray(raw) ? raw : []);
+    // P-02：换了索引就回到第一页，否则「加载更多」累积出来的上限会一直留着
+    state.gridLimit = GRID_PAGE_SIZE;
+    renderFilterOptions();
+    renderGrid();
+    updateToolbar();
+  }
 
   // 哪些报告带同名 Excel：拿到后再补一次渲染，只给有数据的卡片显示「Excel」入口。
   // 旧报告（改造前采集）没有 xlsx，入口不出现，不会点了才报错。
-  if (window.reportLib && typeof window.reportLib.xlsxIds === 'function') {
-    window.reportLib.xlsxIds().then((r) => {
-      const ids = (r && Array.isArray(r.ids)) ? r.ids : [];
-      if (!ids.length) return;
-      state.xlsxIds = new Set(ids);
-      renderGrid();
-    }).catch(() => { /* 拿不到就不显示入口，不影响报告库主流程 */ });
+  function applyXlsxIds() {
+    if (window.reportLib && typeof window.reportLib.xlsxIds === 'function') {
+      window.reportLib.xlsxIds().then((r) => {
+        const ids = (r && Array.isArray(r.ids)) ? r.ids : [];
+        if (!ids.length) return;
+        state.xlsxIds = new Set(ids);
+        renderGrid();
+      }).catch(() => { /* 拿不到就不显示入口，不影响报告库主流程 */ });
+    }
+  }
+
+  // S-01：客户端内走 IPC 读 index.json（不执行用户可写的 index.js）；
+  // 浏览器直接打开时用上面 document.write 同步加载的 reportIndex 全局变量。
+  if (window.reportLib && typeof window.reportLib.historyIndex === 'function') {
+    window.reportLib.historyIndex().then((r) => {
+      // 新版返回 { items, exists }；兼容旧版直接返回数组的形态。
+      const items = (r && Array.isArray(r.items)) ? r.items
+        : (Array.isArray(r) ? r : []);
+      const exists = (r && typeof r.exists === 'boolean') ? r.exists : true;
+      // C-01：归档目录里连索引文件都没有时，要提示「还没有归档的报告」，
+      // 而不是「索引文件存在但没有任何记录」——后者会把用户引去排查不存在的文件。
+      if (!exists) window.__noIndex = true;
+      applyIndex(items);
+      applyXlsxIds();
+    }).catch(() => {
+      window.__noIndex = true;
+      applyIndex([]);
+    });
+  } else {
+    applyIndex((typeof reportIndex !== 'undefined' && Array.isArray(reportIndex)) ? reportIndex : []);
+    applyXlsxIds();
   }
 })();
 </script>

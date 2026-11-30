@@ -1,11 +1,11 @@
 """管理端路由：重解析已存 raw_json，回填 category/summary/blobs。"""
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from ._common import (
     HTTPException, Depends, Query, Optional, json, logging,
     Session, sa_delete,
     get_db, TestRun, MetricBlob, ParsedInfo,
     require_uid, is_super_uid, is_demo_perfara_uid,
-    parse_uploaded_json,
+    parse_uploaded_json, guard_cross_site,
     _MAX_SQLITE_INT, _match_uid_to_testrun_sql,
 )
 
@@ -18,11 +18,14 @@ class _Skip(Exception):
 
 @router.post("/api/admin/reparse")
 def admin_reparse(
+    request: Request,
     test_id: Optional[int] = Query(None, le=_MAX_SQLITE_INT),
     limit: int = Query(1000, ge=1, le=100000),
     db: Session = Depends(get_db),
     uid: str = Depends(require_uid),
 ):
+    # S-02：批量写操作必须先挡跨站表单提交（简单请求不触发 CORS 预检）
+    guard_cross_site(request)
     if is_demo_perfara_uid(uid):
         raise HTTPException(status_code=403, detail="演示账号不可使用管理重解析")
     targets = []
@@ -120,5 +123,6 @@ def admin_reparse(
     except Exception as e:
         db.rollback()
         logging.getLogger("api").exception("reparse commit failed: %s", e)
-        raise HTTPException(status_code=500, detail="reparse failed and rolled back: %s" % e)
+        # 不回显异常原文：此前会把 SQL / 表名 / 绑定参数暴露给调用方，细节只写上方日志。
+        raise HTTPException(status_code=500, detail="reparse failed and rolled back")
     return {"reparsed": changed, "failed": failed, "total": len(targets)}

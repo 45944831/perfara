@@ -19,7 +19,7 @@ const pw = require('playwright-core');
 
 const PROJ = path.resolve(__dirname, '..', '..', '..');
 const REPORTS = path.join(PROJ, 'perfara', 'collector', 'resources', 'reports');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-edge-'));
 
 let passed = 0, failed = 0;

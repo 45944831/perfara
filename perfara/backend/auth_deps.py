@@ -6,8 +6,9 @@ from typing import Optional
 from fastapi import HTTPException, Request
 
 # 万能查看（仅此 UID，大小写不敏感）：可列出/查看/管理任意用户的数据；上传仍以请求中的 uid 为 owner。
-# 可用 PERFARA_SUPER_UID 覆盖；留空表示禁用万能 UID（此时所有请求都按普通用户处理）。
-_SUPER_UID_CANONICAL = (os.environ.get("PERFARA_SUPER_UID", "wonderxu") or "").strip().lower()
+# 默认禁用：uid 由调用方自报且服务无鉴权，内置万能 UID 会让任何请求方都能拿到全库权限。
+# 只有显式设置 PERFARA_SUPER_UID 才启用（测试夹具需要时用；生产环境不建议开启）。
+_SUPER_UID_CANONICAL = (os.environ.get("PERFARA_SUPER_UID", "") or "").strip().lower()
 
 
 def is_super_uid(uid: Optional[str]) -> bool:

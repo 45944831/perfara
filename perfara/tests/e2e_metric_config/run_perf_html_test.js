@@ -19,7 +19,7 @@ const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-perf-'));
 for (const f of ['perf.html', 'echarts.min.js']) {
   fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f));
 }
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
 
 function mkAndroid(mc) {

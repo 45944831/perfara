@@ -19,7 +19,7 @@ const pw = require('playwright-core');
 const ZIP = process.argv[2];
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-schema-notice-'));
 const REPORTS = path.resolve(__dirname, '..', '..', 'collector', 'resources', 'reports');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
 
 // 取 perf.html + echarts.min.js：优先从 zip 解包，回退源目录

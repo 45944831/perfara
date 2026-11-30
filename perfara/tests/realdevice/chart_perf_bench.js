@@ -10,11 +10,12 @@
  * （不真跑上万点，是因为 headless 无 GPU 环境下全量重绘太慢，会拖到分钟级。）
  */
 const path = require('path');
+const fs = require('fs');
 const pw = require('playwright-core');
 
 const PROJ = path.resolve(__dirname, '..', '..', '..');
 const RENDERER = path.join(PROJ, '_client_src', 'app', 'renderer');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 
 let pass = 0, fail = 0;
 function check(name, ok, extra) {
@@ -135,7 +136,9 @@ function check(name, ok, extra) {
 
   check('全程无 JS 报错', errors.length === 0, errors.slice(0, 2).join(' | '));
 
-  await page.screenshot({ path: path.join(__dirname, '_shots', 'chart-perf-bench.png') });
+  const SHOTS = path.join(__dirname, '..', '_run_out', 'shots');
+  fs.mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: path.join(SHOTS, 'chart-perf-bench.png') });
   await browser.close();
 
   console.log(`\n结果：${pass} 通过 / ${fail} 失败`);

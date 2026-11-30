@@ -42,13 +42,22 @@ run_py() {
   sleep 1
 }
 
-# 用**内置** python 跑：iOS 采集脚本依赖包内的 ios_device，系统 python 没有
+# T-01/D-02：内置 python.exe 与 ios_device 不入库（干净 checkout / CI 预期缺失）。
+# 该用例自身在 135 行对无内置 python 做 SKIP，其余断言仍应照跑：
+#   - 存在 → 用内置 python（能额外实跑 PC 采集）
+#   - 不存在 → 退回项目 venv / 系统 python，显式打印 [fallback]，绝不记成 FAIL
 run_bundled() {
   local name="$1"; shift
+  local bundled="perfara/collector/resources/ios-tools/python/python/python.exe"
   echo "============================================================"
-  echo ">>> [$name] (bundled python)"
+  echo ">>> [$name] (bundled python, fallback to venv)"
   echo "============================================================"
-  "perfara/collector/resources/ios-tools/python/python/python.exe" "$@" > "$RUNLOG" 2>&1
+  if [ -x "$bundled" ]; then
+    "$bundled" "$@" > "$RUNLOG" 2>&1
+  else
+    echo "    [fallback] 未找到内置 python.exe（未入库）；改用 \$PY_VENV，用例内 iOS 实跑子项会自行 SKIP"
+    "$PY_VENV" "$@" > "$RUNLOG" 2>&1
+  fi
   local code=$?
   tail -30 "$RUNLOG"
   _emit "$name" "$code"
@@ -92,7 +101,17 @@ run_node "accuracy_fixes"       accuracy_fixes_test.js
 # 时间基准守卫：速率类 dt 必须走单调时钟（墙钟回拨会把读数放大 2~10 倍）。
 # 漏登记过一次，导致这批断言只在手工跑时生效。
 run_node "clock_base"           clock_base_test.js
+# 核心纯模块（machine-uid / trial-session）的行为测试，2026-11-26 补齐
+run_node "core_modules"         core_modules_test.js
+run_node "extract_fn"           extract_fn_test.js
+run_node "ipc_guard"            ipc_guard_test.js
+# S-01：导航限制（will-navigate / setWindowOpenHandler / will-attach-webview）
+run_node "nav_guard"            nav_guard_test.js
+# S-02：对外产物脱敏（分享包 / 对比包 / 公开链接 / 内联 Excel）
+run_node "redaction"             redaction_test.js
 run_node "round2_fixes"         round2_fixes_test.js
+# P-01：长报告首屏只渲染一次（锚点必须在第一次 updateMany 之前算好）
+run_node "perf_render_once"      perf_render_once_test.js
 run_node "overhead_history"     overhead_history_test.js
 # P1 采集参数优化：GPU 通道无节点降频（连续 null 后 1/20 探测，恢复即全速）
 run_node "gpu_channel_throttle" gpu_channel_throttle_test.js
@@ -103,6 +122,9 @@ run_node "update_notice_ui"     update_notice_ui_test.js
 run_node "metric_info"          e2e_metric_config/run_metric_info_test.js
 run_node "open_location"        e2e_metric_config/run_open_location_test.js
 run_node "check_readability"    e2e_metric_config/check_readability.js
+# 无障碍与本地化布局：键盘可达、可访问名、对比度抽查；长文案/多语言不溢出
+run_node "a11y"                 a11y_test.js
+run_node "i18n_layout"          i18n_layout_test.js
 # S-07：这两个此前没登记进任何批处理，等于「写了永远不会被跑」。
 # android_start_ux：渲染端「点开始」之后的三类「点了没反应」（playwright + Edge，不需要真机）
 run_node "android_start_ux"     e2e_metric_config/run_android_start_ux_test.js

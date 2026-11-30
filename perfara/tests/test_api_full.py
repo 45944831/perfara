@@ -20,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.join(HERE, "fixtures", "sample_payload.json")
 
 DEMO = "perfara123"
-SUPER = "wonderxu"
+SUPER = "perfara-super-test"
 
 PASS = 0
 FAIL = 0

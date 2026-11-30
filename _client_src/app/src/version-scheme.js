@@ -25,7 +25,11 @@ const LEGACY_RE = /^[vV]?(?:(?:19|20)\d{2}[.\-_]|\d{8}(?:[.\-_]|$))/;
  * 拒绝：主版本 0、次版本 > 10、前导零（1.01）、三段式（1.0.0）、非数字、日期式。
  */
 function parseVersion(v) {
-  const m = VERSION_RE.exec(String(v == null ? '' : v).trim());
+  const text = String(v == null ? '' : v).trim();
+  // 两段式历史 tag（v2026.1 / v2026.10）会同时命中 VERSION_RE 与 LEGACY_RE：
+  // 必须先按 legacy 拒绝，否则 2026 > 2 会被当成「新版本」引导用户降级。
+  if (isLegacyVersion(text)) return null;
+  const m = VERSION_RE.exec(text);
   if (!m) return null;
   const major = Number(m[1]);
   const minor = Number(m[2]);

@@ -16,7 +16,7 @@ const PROJ = path.resolve(__dirname, '..', '..', '..');
 const APP = path.join(PROJ, '_client_src', 'app');
 const RENDERER = path.join(APP, 'renderer');
 const REPORTS = path.join(PROJ, 'perfara', 'collector', 'resources', 'reports');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-trough-'));
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
@@ -246,7 +246,8 @@ async function reportGallery(browser) {
     };
   });
   check('FPS 曲线出现 3 个截图标记', marks.n === 3, marks);
-  check('曲线标记优先用缩略图', /thumb0\.jpg$/.test(marks.sym || ''), marks.sym);
+  // 报告页用橙色序号圆点（不是缩略图）：缩略图 36×80 会盖住曲线，且遮住低谷形态。
+  check('曲线标记用序号圆点', marks.sym === 'circle', marks.sym);
 
   const markPos = await r.page.evaluate(() => {
     const el = document.getElementById('chart-fps');
@@ -255,7 +256,8 @@ async function reportGallery(browser) {
     el.scrollIntoView({ block: 'center' });
     const xy = inst.convertToPixel({ seriesIndex: 0 }, mp[1].coord);
     const b = el.getBoundingClientRect();
-    return { x: b.x + xy[0], y: b.y + xy[1] - 46 };
+    // 与 markPoint.symbolOffset [0,-12] 对齐：圆点中心在数据点上移 12px
+    return { x: b.x + xy[0], y: b.y + xy[1] - 12 };
   });
   await r.page.mouse.click(markPos.x, markPos.y);
   await r.page.waitForTimeout(250);

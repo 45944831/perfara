@@ -9,6 +9,7 @@ body{margin:0;background:#12151f;font-family:sans-serif}
 <script src="charts.js"></script>
 <script>
 const cm = new window.ChartManager();
+window.chartMgr = cm;   // 供 UI 测试等待就绪，不再依赖固定 sleep
 cm.init();
 let t = 0;
 setInterval(() => {

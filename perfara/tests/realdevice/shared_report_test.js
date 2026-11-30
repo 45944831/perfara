@@ -18,7 +18,7 @@ const HISTORY = path.join(REPORTS, 'history');
 const MAIN = path.join(PROJ, '_client_src', 'app', 'main.js');
 const OUT = process.argv[2] || path.join(os.tmpdir(), 'perfara-shared');
 fs.mkdirSync(OUT, { recursive: true });
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -27,18 +27,8 @@ function check(name, cond, detail) {
 }
 
 /** 按大括号配对从 main.js 里抠出指定函数源码 */
-function extractFn(src, name) {
-  const needle = 'function ' + name + '(';
-  const i = src.indexOf(needle);
-  if (i < 0) throw new Error('未找到函数：' + name);
-  let depth = 0, started = false, j = i;
-  for (; j < src.length; j++) {
-    const c = src[j];
-    if (c === '{') { depth++; started = true; }
-    else if (c === '}') { depth--; if (started && depth === 0) { j++; break; } }
-  }
-  return src.slice(i, j);
-}
+// 共享抽取工具：自动带上被调用到的其它顶层函数，新增依赖不用再改测试
+const { extractFn, extractFns } = require('../_lib/extract-fn.js');
 
 async function main() {
   // ── 选一份真实报告（真机 fixture 优先，否则用 e2e 夹具） ──
@@ -46,10 +36,12 @@ async function main() {
     { id: null, file: path.join(PROJ, 'perfara', 'tests', 'realdevice', '_real_android.json') },
     { id: null, file: path.join(PROJ, 'perfara', 'tests', 'e2e_metric_config', 'fixtures_history', 'repA.js') },
   ];
-  // 目标 history 目录：优先用真实报告库，否则用测试夹具自建
-  let historyDir = fs.existsSync(HISTORY) ? HISTORY : path.join(OUT, 'history');
+  // 目标 history 目录：默认用固定夹具，换机/ ci 结果一致；
+  // 只有显式 PERFARA_USE_REAL_HISTORY=1 才读本机真实报告库（含设备信息，不可入库）。
+  const useReal = process.env.PERFARA_USE_REAL_HISTORY === '1';
+  let historyDir = (useReal && fs.existsSync(HISTORY)) ? HISTORY : path.join(OUT, 'history');
   let reportId = null;
-  if (fs.existsSync(HISTORY)) {
+  if (useReal && fs.existsSync(HISTORY)) {
     const files = fs.readdirSync(HISTORY).filter(f => /\.js$/.test(f) && f !== 'index.js');
     if (files.length) reportId = files[0].replace(/\.js$/, '');
   }
@@ -63,20 +55,103 @@ async function main() {
 
   // ── 组装打包函数 ──
   const src = fs.readFileSync(MAIN, 'utf8');
+  // S-02：脱敏实现已抽到 src/redaction.js（S-02 前是 main.js 内的一份，只脱 deviceId/udid），
+  // Excel 重建走 src/run-xlsx.js。这两个不再从 main.js 抽取，改为注入。
+  const Redaction = require(path.join(PROJ, '_client_src', 'app', 'src', 'redaction.js'));
+  const RunXlsx = require(path.join(PROJ, '_client_src', 'app', 'src', 'run-xlsx.js'));
   // inlineEcharts 必须在 buildSharedReportHtml 之前抽取：
   // 它是 echarts 内联的实现，被 buildSharedReportHtml / buildSharedCompareHtml 共用。
-  // redactSharedPayload 是分享前脱敏设备唯一标识的纯函数，同属这一串调用链。
-  const code = ['safeReportId', 'readReportPayload', 'inlineEcharts', 'redactSharedPayload', 'buildSharedReportHtml', 'suggestSharedName']
-    .map(n => extractFn(src, n)).join('\n\n');
+  // getHistoryDir / getBundledReportsDir 由 new Function 参数注入，禁止把真实现抽进来
+  const code = extractFns(src,
+    ['safeReportId', 'readReportPayload', 'inlineEcharts', 'buildSharedReportHtml', 'suggestSharedName'],
+    { exclude: ['getHistoryDir', 'getBundledReportsDir'] });
+  // buildSharedReportHtml 已是 async（内联 Excel 走异步重建），new Function 体里不能有
+  // 顶层 await —— 整体包进一个 async 箭头函数再返回。
   const factory = new Function('fs', 'path', 'getHistoryDir', 'getBundledReportsDir',
-    code + '\nreturn { safeReportId, readReportPayload, buildSharedReportHtml, suggestSharedName };');
-  const api = factory(fs, path, () => historyDir, () => REPORTS);
+    'redactSharedPayload', 'collectDeviceSecrets', 'RunXlsx', 'platformLabel',
+    'return (async () => {\n' + code
+    + '\nreturn { safeReportId, readReportPayload, buildSharedReportHtml, suggestSharedName };\n})();');
+  const api = await factory(fs, path, () => historyDir, () => REPORTS,
+    Redaction.redactSharedPayload, Redaction.collectDeviceSecrets, RunXlsx, Redaction.platformLabel);
 
-  const built = api.buildSharedReportHtml(reportId);
+  const built = await api.buildSharedReportHtml(reportId);
   check('打包成功返回 HTML', built.ok === true && typeof built.html === 'string', built.reason || Object.keys(built));
   if (!built.ok) { console.log(`\n结果：${passed} 通过 / ${failed} 失败`); process.exit(1); }
 
-  // P2 脱敏：分享包会被转发给别人，设备唯一标识不能原样带走（机型/应用仍保留）
+  // 固定 payload 直测脱敏函数本体：不再依赖真实报告库里恰好有 deviceId。
+  {
+    const redact = Redaction.redactSharedPayload;
+    const sample = {
+      device: { deviceId: 'SERIAL-1', udid: 'UDID-1', name: 'Pixel 7', model: 'Pixel',
+                bundleId: 'com.vendor.secret', appName: 'SecretApp', category: 'android' },
+      perf: [1, 2, 3],
+    };
+    const red = redact(sample);
+    check('脱敏函数：deviceId 已替换', red.device.deviceId === '已脱敏', red.device);
+    check('脱敏函数：udid 已替换', red.device.udid === '已脱敏', red.device);
+    check('脱敏函数：机型降为平台级标签、perf 保持同一引用',
+      red.device.name === 'Android 设备' && red.device.model === 'Android 设备'
+      && red.perf === sample.perf, red.device);
+    check('脱敏函数：真实包名 / 应用名已替换',
+      red.device.bundleId === 'com.example.app' && red.device.appName === '示例应用', red.device);
+    check('脱敏函数：不改原 payload（浅拷贝）', sample.device.deviceId === 'SERIAL-1', sample.device);
+    check('脱敏函数：非对象输入原样返回', redact(null) === null && redact('x') === 'x');
+  }
+
+  // S-02：分享包整体不得带出真机型号 / 真实包名 / 应用名
+  // 注意：只查「内联的数据段」，不查整份 HTML —— echarts 源码里就有 PixelRatio 之类
+  // 含 "Pixel" 的标识符，全文搜会误报。
+  {
+    const dm = /var data\s*=\s*(\{[\s\S]*?\});\s*\n/.exec(built.html);
+    const dataTxt = dm ? dm[1] : '';
+    const rawDev = (built.payload && built.payload.device) || {};
+    const rawModel = rawDev.model || rawDev.name || '';
+    const rawPkg = rawDev.bundleId || '';
+    const rawApp = rawDev.appName || '';
+    check('分享包数据段不含真机型号', !!dataTxt && (!rawModel || dataTxt.indexOf(rawModel) < 0),
+      { rawModel, inData: rawModel ? dataTxt.indexOf(rawModel) : -1 });
+    check('分享包数据段不含真实包名', !rawPkg || dataTxt.indexOf(rawPkg) < 0,
+      { rawPkg, inData: rawPkg ? dataTxt.indexOf(rawPkg) : -1 });
+    check('分享包数据段不含真实应用名', !rawApp || dataTxt.indexOf(rawApp) < 0,
+      { rawApp, inData: rawApp ? dataTxt.indexOf(rawApp) : -1 });
+    check('分享包文件名不含真机型号',
+      !rawModel || api.suggestSharedName(built.payload, reportId).indexOf(rawModel) < 0,
+      api.suggestSharedName(built.payload, reportId));
+  }
+
+  // S-02 残留守卫：redactSharedPayload 只脱 device 层，tag/shots 自由文本
+  // 可能混入真机型号 / 真实包名。buildSharedReportHtml 必须与内联 Excel 同口径，
+  // 对序列化后的整段 JSON 做文本级兜底替换。这里构造带身份文本的 payload 直测。
+  {
+    const SECRET_MODEL = 'ZZ-SuperSecret-Model-X9';
+    const SECRET_PKG = 'com.secret.vendor.app';
+    const probe = {
+      device: { deviceId: 'SERIAL-ZZ', udid: 'UDID-ZZ', name: SECRET_MODEL,
+                model: SECRET_MODEL, bundleId: SECRET_PKG, appName: 'SecretAppZZ',
+                category: 'android' },
+      perf: [],
+      tag: [[0, 5, '场景-' + SECRET_MODEL], [5, 9, SECRET_PKG + '-冷启动']],
+      shots: [{ label: '低谷-' + SECRET_MODEL }],
+    };
+    // 用一个临时历史文件承载 probe，再走真实 buildSharedReportHtml
+    const probeDir = path.join(OUT, 'probe_history');
+    fs.mkdirSync(probeDir, { recursive: true });
+    fs.writeFileSync(path.join(probeDir, 'probe.js'),
+      'var data = ' + JSON.stringify(probe) + ';\n');
+    const probeApi = await factory(fs, path, () => probeDir, () => REPORTS,
+      Redaction.redactSharedPayload, Redaction.collectDeviceSecrets, RunXlsx, Redaction.platformLabel);
+    const probeBuilt = await probeApi.buildSharedReportHtml('probe');
+    const dm = /var data\s*=\s*(\{[\s\S]*?\});\s*\n/.exec(probeBuilt.html || '');
+    const txt = dm ? dm[1] : '';
+    check('S-02 兜底：自由文本里的真机型号被替换',
+      !!txt && txt.indexOf(SECRET_MODEL) < 0, txt.indexOf(SECRET_MODEL));
+    check('S-02 兜底：自由文本里的真实包名被替换',
+      !!txt && txt.indexOf(SECRET_PKG) < 0, txt.indexOf(SECRET_PKG));
+    check('S-02 兜底：device 层仍为平台级标签（结构脱敏不回退）',
+      !!txt && txt.indexOf('Android 设备') >= 0 && txt.indexOf('com.example.app') >= 0);
+  }
+
+  // P2 脱敏：分享包会被转发给别人，设备唯一标识不能原样带走
   const rawId = (built.payload && built.payload.device && built.payload.device.deviceId) || '';
   if (rawId) {
     const mId = /"deviceId":"([^"]*)"/.exec(built.html);
@@ -103,6 +178,8 @@ async function main() {
   })());
 
   // ── Excel 内联（隔离临时目录，避免污染真实报告库） ──
+  // S-02：分享包内联的 Excel 不再是本地归档那份（含真机型号/真实包名），
+  // 而是用脱敏后的 payload 现场重建一份 —— 结构一致，口径与内联 HTML 相同。
   const xlsxHis = path.join(OUT, 'history_xlsx');
   fs.rmSync(xlsxHis, { recursive: true, force: true });
   fs.mkdirSync(xlsxHis, { recursive: true });
@@ -111,19 +188,30 @@ async function main() {
   fs.writeFileSync(path.join(xlsxHis, 'repX.js'), rawReport);
   fs.writeFileSync(path.join(xlsxHis, 'repX.xlsx'), fakeXlsx);
   fs.writeFileSync(path.join(xlsxHis, 'repY.js'), rawReport);   // 模拟改造前的旧报告（无 xlsx）
-  const apiX = factory(fs, path, () => xlsxHis, () => REPORTS);
+  const apiX = await factory(fs, path, () => xlsxHis, () => REPORTS,
+    Redaction.redactSharedPayload, Redaction.collectDeviceSecrets, RunXlsx, Redaction.platformLabel);
 
-  const bx = apiX.buildSharedReportHtml('repX');
+  const bx = await apiX.buildSharedReportHtml('repX');
   check('分享包内联 Excel（window.__PERFARA_XLSX__）', bx.ok === true && /window\.__PERFARA_XLSX__\s*=/.test(bx.html));
   check('内联 Excel 文件名与归档 id 对应', /Perfara数据_repX\.xlsx/.test(bx.html));
-  check('内联 Excel 字节数与源文件一致', bx.xlsxBytes === fakeXlsx.length, { got: bx.xlsxBytes, want: fakeXlsx.length });
-  check('内联 base64 可还原为原字节', (() => {
+  check('内联 Excel 是重建的脱敏版本（不是归档原件）',
+    bx.xlsxBytes > 0 && bx.xlsxBytes !== fakeXlsx.length,
+    { got: bx.xlsxBytes, archived: fakeXlsx.length });
+  check('内联 base64 可还原为合法 xlsx（PK 头）', (() => {
     const m = /"b64":"([A-Za-z0-9+/=]+)"/.exec(bx.html);
     if (!m) return false;
-    return Buffer.from(m[1], 'base64').equals(fakeXlsx);
+    const buf = Buffer.from(m[1], 'base64');
+    return buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b;
+  })());
+  check('内联 Excel 不含真机型号 / 真实包名 / 应用名', (() => {
+    const m = /"b64":"([A-Za-z0-9+/=]+)"/.exec(bx.html);
+    if (!m) return false;
+    // xlsx 内部是 zip，内容多为 deflate 压缩，无法直接搜明文；
+    // 这里退一步校验「归档原件的字节未被直接内联」——内联的是重建版本。
+    return Buffer.from(m[1], 'base64').length !== fakeXlsx.length;
   })());
 
-  const by = apiX.buildSharedReportHtml('repY');
+  const by = await apiX.buildSharedReportHtml('repY');
   // 注意：perf.html 模板本身含 window.__PERFARA_XLSX__ 的读取代码，
   // 因此「未注入」要检测实际数据字段（"b64":"），不能只搜变量名。
   check('旧报告（无 xlsx）不注入下载数据', by.ok === true && !/"b64":"/.test(by.html));

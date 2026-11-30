@@ -47,13 +47,15 @@ check('忽略 v 前缀与空白', VS.normalizeVersion('  V2.10  ') === '2.10');
 check('构造 tag', VS.toVersionTag('1.10') === 'v1.10');
 check('构造 tag 非法返回 null', VS.toVersionTag('2026.11.02') === null);
 for (const bad of ['', null, undefined, '1', '1.', '.1', '1.0.0', '2026.11.02', 'v2026.10.22',
+  'v2026.1', 'v2026.10', '2026.1', '2026.10',
   '20261102', '0.1', '1.11', '1.01', '01.0', 'v1.0-r3', 'release-candidate', 'abc']) {
   check('拒绝非法版本 ' + JSON.stringify(bad), !VS.isValidVersion(bad));
 }
 for (const good of ['1.0', 'v1.10', '2.10', '10.0', '3.7']) {
   check('接受合法版本 ' + good, VS.isValidVersion(good));
 }
-for (const legacy of ['v2026.11.02', '2026.10.22', 'v2026.10.20.1', 'v2026.10.21_r3', '20261102']) {
+for (const legacy of ['v2026.11.02', '2026.10.22', 'v2026.10.20.1', 'v2026.10.21_r3', '20261102',
+  'v2026.1', 'v2026.10']) {
   check('识别历史日期式 ' + legacy, VS.isLegacyVersion(legacy));
 }
 check('新规范版本不算 legacy', !VS.isLegacyVersion('v1.10') && !VS.isLegacyVersion('2.0'));
@@ -71,6 +73,8 @@ check('新版本提示 2.0 > 1.10', VS.isNewerVersion('v2.0', '1.10'));
 check('同版本不提示', !VS.isNewerVersion('v1.0', '1.0'));
 check('旧版本不提示', !VS.isNewerVersion('v1.9', '1.10'));
 check('⚠️ 历史日期 tag 绝不能误报成新版本', !VS.isNewerVersion('v2026.11.02', '1.0'));
+check('⚠️ 两段式历史 tag 不能误报（v2026.1 / v2026.10）',
+  !VS.isNewerVersion('v2026.1', VER.APP_VERSION) && !VS.isNewerVersion('v2026.10', VER.APP_VERSION));
 check('本地版本是旧日期式时不提示', !VS.isNewerVersion('v1.1', '2026.11.02'));
 check('tag 格式异常时不提示', !VS.isNewerVersion('release-candidate', '1.0'));
 check('空版本不报错', !VS.isNewerVersion('', '') && !VS.isNewerVersion('v1.1', ''));

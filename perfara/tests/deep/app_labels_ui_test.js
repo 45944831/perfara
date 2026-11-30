@@ -12,7 +12,7 @@ const pw = require('playwright-core');
 
 const PROJ = path.resolve(__dirname, '..', '..', '..');
 const RENDERER = path.join(PROJ, '_client_src', 'app', 'renderer');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
 
 let passed = 0, failed = 0;

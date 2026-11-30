@@ -28,16 +28,8 @@ function check(name, cond, extra) {
 console.log('\n===== 报告时段趋势解读（P-解读优化） =====\n');
 
 // 用大括号配平从源码提取函数（与 fps_curve_continuity_test.js 同法）
-function extractFn(source, name) {
-  const start = source.indexOf('function ' + name + '(');
-  if (start < 0) return null;
-  let i = source.indexOf('{', start), depth = 0, end = -1;
-  for (; i < source.length; i++) {
-    if (source[i] === '{') depth += 1;
-    else if (source[i] === '}') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
-  }
-  return end < 0 ? null : source.slice(start, end);
-}
+// 共享抽取工具：自动带上被调用到的其它顶层函数；找不到时返回 null（本文件按可选函数处理）
+const { tryExtractFn: extractFn } = require('./_lib/extract-fn.js');
 
 const fnSrc = extractFn(src, 'iPhaseTrend');
 const numsSrc = extractFn(src, 'iNums');
@@ -188,7 +180,7 @@ if (buildGlance) {
   // 方案 A（2026-11-20）：一眼速览与解读总结合并为唯一头部。
   check('合并：glance label 改为「解读总结」', /glance-label">解读总结/.test(ri));
   check('合并：定性句用 .insight-lead 承载（兼容弱网 UI 测试）',
-    /<div class="insight-lead">' \+ leadText/.test(ri));
+    /<div class="insight-lead">' \+ escapeRich\(leadText\)/.test(ri));
   check('合并：删掉独立 insight-head 主路径，仅 fallback 保留',
     /\} else \{[\s\S]{0,400}<div class="insight-head"/.test(ri));
   check('合并：双 FPS 口径说明并入 glance leadText', /let leadText = g\.sentence/.test(ri)
@@ -206,6 +198,28 @@ check('双 FPS 均值口径说明接线', /全程均值见统计表「FPS\(全�
 check('新增 CSS .glance 样式', /\.glance\s*\{/.test(src) && /\.glance-focus/.test(src));
 check('合并 CSS：.glance-sub 与卡内 .insight-lead 字号覆盖',
   /\.glance-sub\s*\{/.test(src) && /\.glance \.insight-lead\s*\{/.test(src));
+
+// ── C-03：转义工具统一（此前 perf.html 并存 escapeHtml / esc 两套等价实现）──
+{
+  check('C-03 perf.html 有唯一转义实现 window.__perfaraEscapeHtml',
+    /window\.__perfaraEscapeHtml\s*=\s*function/.test(src));
+  // 全部转义函数体都应委托给唯一实现，不得再各自 replace
+  const localEsc = src.match(/function\s+esc\s*\([^)]*\)\s*\{[\s\S]{0,200}?\}/g) || [];
+  check('C-03 不再有自写 replace 的 esc 实现',
+    localEsc.length > 0 && localEsc.every((b) => /__perfaraEscapeHtml/.test(b)),
+    localEsc.length);
+  const localEscapeHtml = src.match(/function\s+escapeHtml\s*\([^)]*\)\s*\{[\s\S]{0,200}?\}/g) || [];
+  check('C-03 escapeHtml 委托唯一实现',
+    localEscapeHtml.length > 0 && localEscapeHtml.every((b) => /__perfaraEscapeHtml/.test(b)),
+    localEscapeHtml.length);
+  const ri = extractFn(src, 'renderInsight') || '';
+  check('C-03 renderInsight 内不再定义局部 esc',
+    !/const\s+esc\s*=/.test(ri) && !/let\s+esc\s*=/.test(ri));
+  check('C-03 renderInsight 用 escapeHtml 统一转义',
+    /escapeHtml\(/.test(ri));
+  check('C-03 富文本走白名单还原 escapeRich',
+    /function\s+escapeRich\s*\(/.test(src) && /escapeRich\(leadText\)/.test(ri));
+}
 
 // ── 2026-11-20 解读瘦身（A 去重 / B 折叠）接线守卫 ──
 console.log('\n----- 解读瘦身 A+B（2026-11-20） -----\n');
@@ -313,11 +327,23 @@ check('P2 0 次降帧不标「短采集外推」',
   /\(q\.drop > 0 \? iShortRunExtrap\(durSec\) : ''\)/.test(src));
 check('P2 卡顿分项不再复述成因指向（留给风险区）',
   /单帧超过 125ms，用户可感知为明显卡顿/.test(src));
+// S-02：脱敏实现已抽到 src/redaction.js（原先是 main.js 内的一份，只脱 deviceId/udid）。
+const RED_SRC = fs.readFileSync(path.join(ROOT2, '_client_src', 'app', 'src', 'redaction.js'), 'utf8');
 check('P2 分享包与对比包都脱敏设备 ID',
-  /function redactSharedPayload/.test(MAIN_SRC)
-  && /JSON\.stringify\(redactSharedPayload\(payload\)\)/.test(MAIN_SRC)
+  /function redactSharedPayload/.test(RED_SRC)
+  && /REDACTED_ID\s*=\s*'已脱敏'/.test(RED_SRC)
+  // S-02 残留补齐：分享 HTML 先 redactSharedPayload 结构脱敏，再对整段 JSON 做
+  // collectDeviceSecrets 文本级兜底（与内联 Excel 同口径）。这里校验两个环节都在。
+  && /redactSharedPayload\(payload\)/.test(MAIN_SRC)
+  && /collectDeviceSecrets\(payload\.device\)/.test(MAIN_SRC)
   && /data\[r\.id\] = redactSharedPayload\(p\)/.test(MAIN_SRC)
-  && /deviceId: '已脱敏'/.test(MAIN_SRC));
+  && /deviceId/.test(MAIN_SRC) && /已脱敏/.test(MAIN_SRC));
+check('S-02 分享包不再直接内联本地归档 Excel（改为脱敏重建）',
+  !/fs\.readFileSync\(xlsxPath\)/.test(MAIN_SRC)
+  && /buildRedactedXlsxAsync/.test(MAIN_SRC));
+check('S-02 脱敏覆盖机型 / 真实包名 / 应用名',
+  /DEVICE_MODEL_FIELDS/.test(RED_SRC) && /APP_ID_FIELDS/.test(RED_SRC)
+  && /APP_NAME_FIELDS/.test(RED_SRC));
 
 // ── 2026-11-20 数据可读性：命名、口径、精度、分组、折叠 ──
 console.log('\n----- 数据可读性（2026-11-20） -----\n');
@@ -360,6 +386,11 @@ check('低谷标记改为小圆点（不再用缩略图盖曲线）',
 check('低谷标注带目标与偏离幅度', /'（目标 ' \+ s\.target/.test(src));
 check('采集开销 ≥8% 在结论旁提示', /采集开销 ' \+ _pct \+ '%/.test(src));
 check('选中统计面板吸顶', /#wrap-stats-selected \{[^}]*position: sticky/.test(src));
+// 动态 fps 卡（帧率达成度/均帧/低帧/1%Low）在 metricConfig 隐藏逻辑之后才创建，
+// 必须沿用同一口径，否则「关闭 fps 组」仍有 4 张卡显示（真机 s3 实测发现）。
+check('动态 fps 卡尊重 metricConfig（不无条件 hidden=false）',
+  /card\.hidden = !!\(_mcNorm && _mcNorm\.fps === false\)/.test(src)
+  && !/card\.hidden = false;[\s\S]{0,80}card-label/.test(src));
 
 console.log('\n===== 结果: ' + pass + ' PASS / ' + fail + ' FAIL =====\n');
 process.exitCode = fail ? 1 : 0;

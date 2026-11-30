@@ -26,7 +26,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PERFARA = os.path.abspath(os.path.join(HERE, "..", ".."))
 REPO = os.path.abspath(os.path.join(PERFARA, ".."))
 
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8137
+PORT = int(os.environ.get("PERFARA_TEST_PORT") or (sys.argv[1] if len(sys.argv) > 1 else 8137))
 BASE = f"http://127.0.0.1:{PORT}"
 TIMEOUT = 60
 
@@ -138,6 +138,8 @@ def start_server():
     env = dict(os.environ)
     env["WEB_PERF_DB"] = db
     env["PERFARA_HOME"] = TMP
+    # 测试夹具：旧默认超管 UID 已从服务端移除，这里显式开启以便覆盖超管分支。
+    env["PERFARA_SUPER_UID"] = "perfara-super-test"
     env["PYTHONIOENCODING"] = "utf-8"
     log = open(os.path.join(TMP, "server.log"), "wb")
     SERVER = subprocess.Popen(
@@ -258,7 +260,7 @@ def run_tests():
     st, _, r3 = jcall("GET", "/api/tests", {"uid": "bob"})
     check("bob 看不到 alice 的记录", st == 200 and all(x["id"] != alice_id for x in (r3 or {}).get("items", [])),
           f"{st} {[x['id'] for x in (r3 or {}).get('items', [])][:5]}")
-    st, _, r4 = jcall("GET", "/api/tests", {"uid": "WonderXu"})
+    st, _, r4 = jcall("GET", "/api/tests", {"uid": "PERFARA-SUPER-TEST"})
     check("超管（大小写不敏感）能看到全部", st == 200 and any(x["id"] == alice_id for x in (r4 or {}).get("items", [])), f"{st}")
 
     st, _, _ = jcall("GET", "/api/tests", {}, headers={"X-WebPerf-Uid": "alice"})
@@ -413,9 +415,9 @@ def run_tests():
 
     st, _, all_alice = jcall("GET", "/api/tests", {"uid": "alice", "page_size": 200})
     real_pid = next((x["project_id"] for x in all_alice["items"] if x["id"] == alice_id), None)
-    st, _, r = jcall("GET", "/api/tests", {"uid": "wonderxu", "project_id": real_pid})
+    st, _, r = jcall("GET", "/api/tests", {"uid": "perfara-super-test", "project_id": real_pid})
     check("按真实 project_id 过滤命中", st == 200 and any(x["id"] == alice_id for x in (r or {}).get("items", [])), f"{st}")
-    st, _, r0 = jcall("GET", "/api/tests", {"uid": "wonderxu", "project_id": 0})
+    st, _, r0 = jcall("GET", "/api/tests", {"uid": "perfara-super-test", "project_id": 0})
     check("project_id=0 按真实过滤，不再当未传（D6 已修）",
           st == 200 and (r0 or {}).get("total") in (0, None)
           and not any(x["id"] == alice_id for x in (r0 or {}).get("items", [])),
@@ -488,7 +490,7 @@ def run_tests():
     check("他人 uid 取详情 404（不泄漏存在性）", st == 404, f"{st}")
     st, _, d = jcall("GET", f"/api/tests/{alice_id}")
     check("无 uid 无 token 404", st == 404, f"{st}")
-    st, _, d = jcall("GET", f"/api/tests/{alice_id}", {"uid": "wonderxu"})
+    st, _, d = jcall("GET", f"/api/tests/{alice_id}", {"uid": "perfara-super-test"})
     check("超管取任意详情 200", st == 200, f"{st}")
 
     _, _, d = jcall("GET", f"/api/tests/{alice_id}", {"uid": "alice"})
@@ -636,7 +638,7 @@ def run_tests():
     ]
     for t in traversal:
         st, hd, b = call("GET", t)
-        leaked = b"SECRET" in b or b"WEB_PERF_DB" in b or b"create_engine" in b or b"wonderxu" in b
+        leaked = b"SECRET" in b or b"WEB_PERF_DB" in b or b"create_engine" in b or b"perfara-super-test" in b
         check(f"穿越 {t} 未泄漏后端源码", not leaked, f"{st} {b[:120]!r}")
     st, hd, b = call("GET", "/%2e%2e%2f%2e%2e%2fWindows/win.ini")
     check("穿越到系统盘 win.ini 被拒", st != 200 or b"[fonts]" not in b, f"{st} {b[:120]!r}")

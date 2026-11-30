@@ -14,7 +14,7 @@ const pw = require('playwright-core');
 const REPORTS = path.resolve(__dirname, '..', '..', 'collector', 'resources', 'reports');
 const FIX = path.join(__dirname, 'fixtures_history');
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-read-'));
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
 
 const perf = [];

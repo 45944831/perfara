@@ -29,7 +29,7 @@ const COLLECTOR = fs.existsSync(path.join(ROOT, 'collector', 'Perfara.exe'))
   ? path.join(ROOT, 'collector') : ROOT;
 const APP_EXE = path.join(COLLECTOR, 'Perfara.exe');
 const REPORTS = path.join(COLLECTOR, 'resources', 'reports');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 
 const DEVICE = process.argv[2] || '';
 const PKG = process.argv[3] || 'com.android.chrome';

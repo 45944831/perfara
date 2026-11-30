@@ -15,7 +15,7 @@ const { chromium } = require('playwright-core');
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const PAGE = path.join(ROOT, '_client_src', 'app', 'renderer', 'index.html');
 const OUT = path.join(ROOT, 'release', '_audit', 'weaknet-ui');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 
 const checks = [];
 function check(name, cond, extra) {

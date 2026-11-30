@@ -8,7 +8,7 @@ from ._common import (
     sanitize_non_finite, canonical_content_hash, ensure_project_for_payload,
     parse_uploaded_json,
     MAX_UPLOAD_BYTES, MAX_UID_LEN,
-    _guard_upload_request, _read_body_limited, _payload_too_large,
+    _guard_upload_request, _read_body_limited, _payload_too_large, _meter_request_body,
     _first_nonempty_str, _match_uid_to_testrun_sql,
 )
 
@@ -35,6 +35,12 @@ async def upload_json(
     p_para1: Optional[str] = None
     p2: Optional[str] = None
     if "multipart/form-data" in content_type:
+        # S-03：解析之前先套一层请求体计量。
+        # 此前是「解析完再判体积」，而 Starlette 的 MultiPartParser 对文件部分
+        # 用 SpooledTemporaryFile(max_size=1MB)，超出部分落临时文件、磁盘侧无上限：
+        # 无 Content-Length 的 chunked 请求会先把整个 body 写满磁盘才被拒。
+        # 计量装在解析器取数据的源头（request._receive），超限立刻 413 中断。
+        _meter_request_body(request)
         form = await request.form()
         b = form.get("para2")
         if isinstance(b, str):
@@ -50,10 +56,23 @@ async def upload_json(
         if not str(fn).lower().endswith(".json"):
             raise HTTPException(status_code=400, detail="Only .json files are supported")
         try:
-            raw = await up.read()
-            if len(raw) > MAX_UPLOAD_BYTES:
+            # P-04：分块读取并累计计数，超限立即中断。原先 await up.read()
+            # 一次性读全部再判断大小，chunked（无 Content-Length）请求可绕过
+            # 上方预检把任意大的内容读进内存，多并发可 OOM。
+            size = getattr(up, "size", None)
+            if isinstance(size, int) and size > MAX_UPLOAD_BYTES:
                 raise _payload_too_large()
-            text = raw.decode("utf-8")
+            chunks = []
+            total = 0
+            while True:
+                chunk = await up.read(64 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_UPLOAD_BYTES:
+                    raise _payload_too_large()
+                chunks.append(chunk)
+            text = b"".join(chunks).decode("utf-8")
             payload = json.loads(text)
         except HTTPException:
             raise
@@ -68,9 +87,13 @@ async def upload_json(
                 detail={"code": "invalid_json", "message": f"JSON parse failed: {e}"},
             )
         except Exception as e:
+            # S-04：/api/upload 无鉴权，响应体会落到任意调用方手里。
+            # 文件读失败的异常可能带本机绝对路径 —— 原始文本只进日志，不回显。
+            logging.getLogger("api").warning(
+                "upload file read failed: %s: %s", type(e).__name__, e)
             raise HTTPException(
                 status_code=400,
-                detail={"code": "upload_error", "message": f"File read failed: {e}"},
+                detail={"code": "upload_error", "message": "文件读取失败，请检查上传内容后重试"},
             )
     else:
         qp = request.query_params
@@ -94,9 +117,12 @@ async def upload_json(
                 detail={"code": "invalid_json", "message": f"JSON parse failed: {e}"},
             )
         except Exception as e:
+            # S-04：同 multipart 分支，异常原文只进日志，不回显给无鉴权调用方。
+            logging.getLogger("api").warning(
+                "upload body read failed: %s: %s", type(e).__name__, e)
             raise HTTPException(
                 status_code=400,
-                detail={"code": "upload_error", "message": f"Request read failed: {e}"},
+                detail={"code": "upload_error", "message": "请求体读取失败，请检查上传内容后重试"},
             )
 
     if not p_uid:

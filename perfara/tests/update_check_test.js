@@ -116,6 +116,11 @@ const baseOpts = (impl, currentVersion) => ({
   check('2.0 > 1.10 能提示', r.ok === true && r.update && r.update.tag === 'v2.0', r);
   r = await UC.fetchLatestRelease(baseOpts(fakeRequest('200', releaseBody({ tag_name: 'v2026.11.02' }))));
   check('⚠️ 历史日期 tag 不提示', r.ok === true && r.update === null && r.reason === 'legacy date-based tag', r);
+  for (const oldTag of ['v2026.1', 'v2026.10']) {
+    r = await UC.fetchLatestRelease(baseOpts(fakeRequest('200', releaseBody({ tag_name: oldTag }))));
+    check('⚠️ 两段式历史 tag 不提示 ' + oldTag,
+      r.ok === true && r.update === null && r.reason === 'legacy date-based tag', r);
+  }
   r = await UC.fetchLatestRelease(baseOpts(fakeRequest('200', releaseBody({ tag_name: 'release-candidate' }))));
   check('格式异常 tag 不提示', r.ok === true && r.update === null && r.reason === 'unsupported tag format', r);
   r = await UC.fetchLatestRelease(baseOpts(fakeRequest('200', releaseBody({ prerelease: true }))));

@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # 每周一 03:17 UTC，用区间依赖发现上游版本漂移
+    - cron: '17 3 * * 1'
+
+jobs:
+  regression:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      # env.sh 在 CI 里找不到托管 Node，会沿用这里提供的模块搜索路径。
+      NODE_PATH: ${{ github.workspace }}/_client_src/app/node_modules
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install JS dependencies (locked)
+        run: npm ci --prefix _client_src/app
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # D-01：主 job 装**已验证的精确版本**（requirements.lock），
+      # 保证「CI 全绿」= 在与本地/发布包相同的依赖版本下验证过。
+      # 区间依赖由下面 dependency-range 每周 job 覆盖（升级通道）。
+      - name: Install Python dependencies (locked)
+        run: python -m pip install -r perfara/requirements.lock
+
+      # D-02：报告目录的 echarts.min.js 不入 git，但报告页与 UI 测试以相对路径加载它。
+      # 从 npm ci 的安装产物复制到位（与本机 build_app.py 的前置条件一致），不入库。
+      - name: Provision report assets
+        run: cp _client_src/app/node_modules/echarts/dist/echarts.min.js perfara/collector/resources/reports/echarts.min.js
+
+      - name: Static guards
+        run: |
+          python tools/check_version_scheme_sync.py
+          python tools/check_test_registration.py
+          python tools/check_chart_sync.py
+          python tools/check_spec_sync.py
+          python tools/check_redaction_sync.py
+          python tools/check_requirements_sync.py
+          python tools/dependency_audit.py
+
+      # T-03：asar 不入库，若直接跑 check_asar_sync 会恒 SKIP。
+      # 先在临时目录从当前源码构建一份 asar，再用 --require-asar 逐文件比对，
+      # 让「源码清单 / 打包逻辑不一致」真正能报红；不部署、不发布。
+      - name: Build asar for consistency check (CI only, no deploy)
+        run: python tools/build_app.py --no-pyc --out "$RUNNER_TEMP/ci-app.asar"
+
+      - name: asar source consistency (requires built asar)
+        run: python tools/check_asar_sync.py --asar "$RUNNER_TEMP/ci-app.asar" --require-asar
+
+      - name: Offline batch
+        run: bash perfara/tests/run_offline_batch.sh
+
+      - name: Deep batch
+        run: bash perfara/tests/run_deep_batch.sh
+
+      - name: API full
+        run: bash perfara/tests/run_api_full.sh
+
+      # 覆盖率只报告不设门槛：文本抽取型测试的 V8 字节覆盖为 0，
+      # 真正可参考的是 coverage.json 里的 staticReach / moduleLoad 代理指标。
+      - name: Coverage baseline (report only)
+        run: node tools/coverage_baseline.js
+
+  # 变异测试：探针会临时改坏实现并跑守卫，CI 在干净 checkout 上隔离执行，
+  # 任何靶点没被守卫抓到即失败；不进常规批次，避免污染本地工作区。
+  mutation:
+    runs-on: windows-latest
+    env:
+      NODE_PATH: ${{ github.workspace }}/_client_src/app/node_modules
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install JS dependencies (locked)
+        run: npm ci --prefix _client_src/app
+
+      - name: Install Python dependencies (locked)
+        run: python -m pip install -r perfara/requirements.lock
+
+      - name: Provision report assets
+        run: cp _client_src/app/node_modules/echarts/dist/echarts.min.js perfara/collector/resources/reports/echarts.min.js
+
+      - name: Mutation probe
+        run: python tools/mutation_probe.py
+
+  # D-01：依赖升级通道 —— 每周用**区间**依赖解析一遍并跑守卫。
+  # 主 job 用 lock 保证可复现；这里用区间，才能发现上游发了新版本时的行为漂移。
+  # 发现 lock 与区间不一致时，由 tools/check_requirements_sync.py 报错。
+  dependency-range:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Python dependencies (version ranges)
+        run: python -m pip install -r perfara/requirements.txt
+
+      - name: Report resolved versions
+        run: python -m pip list --format=freeze
+
+      - name: Static guards
+        run: |
+          python tools/check_version_scheme_sync.py
+          python tools/check_test_registration.py
+          python tools/check_chart_sync.py
+          python tools/check_spec_sync.py
+          python tools/check_redaction_sync.py
+          python tools/check_requirements_sync.py
+          python tools/dependency_audit.py

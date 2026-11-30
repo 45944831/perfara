@@ -35,7 +35,7 @@ for (const f of fs.readdirSync(path.join(__dirname, 'fixtures_history'))) {
   }
   fs.writeFileSync(idxPath, 'var reportIndex = ' + JSON.stringify(sandbox.reportIndex, null, 2) + ';\n');
 }
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
 
 function mkPerf(category) {

@@ -45,7 +45,8 @@ if _resolve node node.exe; then
   NODE_PATH="$_RES_BASE/binaries/node/workspace/node_modules"
 else
   NODE="$(command -v node)"
-  NODE_PATH=""
+  # CI 里没有 WorkBuddy 的托管 Node，NODE_PATH 由 workflow 显式提供，别覆盖掉。
+  NODE_PATH="${NODE_PATH:-}"
 fi
 
 if _resolve python python.exe; then

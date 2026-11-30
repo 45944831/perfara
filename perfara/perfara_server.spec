@@ -28,12 +28,14 @@ for _pkg in (
     "watchfiles",
     "httptools",
     "multipart",
-    "itsdangerous",
 ):
     try:
         _hidden += collect_submodules(_pkg)
-    except Exception:
-        pass
+    except Exception as exc:
+        # 核心依赖收集失败必须中断：否则构建"成功"但运行期 ModuleNotFoundError。
+        if _pkg in ("uvicorn", "fastapi", "sqlalchemy"):
+            raise SystemExit("PyInstaller: 无法收集核心依赖 %s: %r" % (_pkg, exc))
+        print("PyInstaller warn: 无法收集可选依赖 %s: %r" % (_pkg, exc))
 
 _hidden += [
     "backend",

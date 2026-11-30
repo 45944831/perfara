@@ -1,8 +1,9 @@
-# 运行服务所需（不锁版本，pip 自动解析；无法再减，否则后端无法启动）
-fastapi
-uvicorn[standard]
-sqlalchemy
-pydantic
-pydantic-settings
-python-multipart
-itsdangerous
+# 运行服务所需。2026-11-26：给出兼容区间，避免 pydantic v1→v2 / FastAPI 破坏性变更
+# 让干净 clone 构建出行为不同的包。精确版本见同目录 requirements.lock。
+# 目标解释器：Python 3.11~3.13（便携包内置 3.13）；PyInstaller 6.x。
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+sqlalchemy>=2,<3
+pydantic>=2,<3
+pydantic-settings>=2,<3
+python-multipart>=0.0.9,<1

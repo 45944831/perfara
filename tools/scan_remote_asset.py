@@ -7,7 +7,6 @@ import io
 import json
 import os
 import re
-import ssl
 import struct
 import sys
 import urllib.request
@@ -22,7 +21,12 @@ TARGETS = (
 )
 TAIL = 128 * 1024
 
-CTX = ssl._create_unverified_context()
+def read_token():
+    """从环境变量取 token；禁止命令行传参，避免进入进程列表与 shell 历史。"""
+    token = (os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN') or '').strip()
+    if not token:
+        raise SystemExit('缺少 GitHub token：请先设置环境变量 GITHUB_TOKEN')
+    return token
 
 
 def get(url, token, start=None, end=None):
@@ -31,7 +35,7 @@ def get(url, token, start=None, end=None):
     req.add_header('Accept', 'application/octet-stream')
     if start is not None:
         req.add_header('Range', 'bytes=%d-%d' % (start, end))
-    with urllib.request.urlopen(req, timeout=90, context=CTX) as r:
+    with urllib.request.urlopen(req, timeout=90) as r:
         return r.read()
 
 
@@ -89,15 +93,12 @@ def list_releases(token):
     req = urllib.request.Request(url)
     req.add_header('Authorization', 'token ' + token)
     req.add_header('Accept', 'application/vnd.github+json')
-    with urllib.request.urlopen(req, timeout=60, context=CTX) as r:
+    with urllib.request.urlopen(req, timeout=60) as r:
         return json.loads(r.read())
 
 
 def main():
-    if len(sys.argv) < 2:
-        print('usage: scan_remote_asset.py <github_token> [--patterns FILE]')
-        return 2
-    token = sys.argv[1]
+    token = read_token()
     explicit = None
     if '--patterns' in sys.argv:
         explicit = sys.argv[sys.argv.index('--patterns') + 1]

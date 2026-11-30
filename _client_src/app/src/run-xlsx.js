@@ -20,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const Writer = require('./xlsx-writer');
 const Schema = require('./metric-schema');
+const { collectDeviceSecrets } = require('./redaction');
 
 const DEFAULT_ORDER = ['fps', 'cpu', 'mem', 'net', 'gpu', 'temp', 'battery'];
 
@@ -243,7 +244,9 @@ function summarySheet(payload, flatRows, tags, prov) {
   const rows = [
     ['项目', '值'],
     ['应用', dev.appName || dev.bundleId || ''],
-    ['设备', dev.name || ''],
+    // 设备名可能只落在 model / brand 上（各平台采集字段名不统一），逐个兜底。
+    // 对外分享时这里的值已被 redaction.js 替换成平台级标签。
+    ['设备', dev.name || dev.model || dev.brand || ''],
     ['平台', dev.category || ''],
     ['采集开始', fmtTs(first.timestamp) || first.time || ''],
     ['采集结束', fmtTs(last.timestamp) || last.time || ''],
@@ -687,6 +690,64 @@ function resolveXlsxTarget(payload, dataJsPath, archive) {
  * 传入 archive 时改为与历史报告同名归档到 history/（见 resolveXlsxTarget）。
  * @returns {{file:string, bytes:number, sheets:string[]}}
  */
+/**
+ * 把工作表里出现的敏感原文（真机型号 / 真实包名 / 应用名）替换成占位符。
+ *
+ * 汇总页已经用脱敏后的 device 生成，但「原始采样」页里也可能混进这些字符串
+ * （例如某拍带了应用名），这里再做一遍文本级兜底。
+ *
+ * @param {Array} sheets buildSheets 的产物（就地修改）
+ * @param {Array<{from: string, to: string}>} secrets
+ */
+function redactSheetValues(sheets, secrets) {
+  if (!Array.isArray(sheets) || !Array.isArray(secrets) || !secrets.length) return sheets;
+  for (const sh of sheets) {
+    if (!sh || !Array.isArray(sh.rows)) continue;
+    for (const row of sh.rows) {
+      if (!Array.isArray(row)) continue;
+      for (let i = 0; i < row.length; i++) {
+        const v = row[i];
+        if (typeof v !== 'string' || !v) continue;
+        for (const s of secrets) {
+          if (!s || !s.from) continue;
+          if (v.includes(s.from)) row[i] = v.split(s.from).join(s.to);
+        }
+      }
+    }
+  }
+  return sheets;
+}
+
+/**
+ * 生成「对外分享用」的 Excel 字节（设备身份已脱敏）。
+ *
+ * 与本地归档 Excel 的差异只有脱敏：工作表结构、口径、字段完全一致。
+ * 分享包内联的必须是这一份，而不是本地归档那份 —— 否则 HTML 脱敏了、
+ * Excel 里的真机型号与真实包名还在，两套口径不一致本身就是缺陷。
+ *
+ * @param {*} payload 已脱敏的 payload（device 层已替换）
+ * @param {*} origDevice 原始设备对象（提供需要文本级兜底替换的原文）
+ * @returns {Buffer}
+ */
+function buildRedactedXlsx(payload, origDevice) {
+  const sheets = buildSheets(payload);
+  redactSheetValues(sheets, collectDeviceSecrets(origDevice));
+  return Writer.buildXlsx(sheets, {
+    title: `Perfara 采集数据 · ${(payload.device && payload.device.appName) || ''}`,
+    creator: 'Perfara',
+  });
+}
+
+/** 异步版（同 buildRedactedXlsx），长报告不会卡住主进程 */
+async function buildRedactedXlsxAsync(payload, origDevice) {
+  const sheets = await buildSheetsAsync(payload);
+  redactSheetValues(sheets, collectDeviceSecrets(origDevice));
+  return Writer.buildXlsxAsync(sheets, {
+    title: `Perfara 采集数据 · ${(payload.device && payload.device.appName) || ''}`,
+    creator: 'Perfara',
+  });
+}
+
 function writeRunXlsx(payload, dataJsPath, archive) {
   if (!dataJsPath) throw new Error('缺少报告目录（data.js 路径）');
   const t = resolveXlsxTarget(payload, dataJsPath, archive);
@@ -724,4 +785,5 @@ module.exports = {
   flattenRow, normalizeTags,
   tagLabelFor, labelFor, fmtTs, GROUP_DEFS, DEFAULT_ORDER, qualitySheet, summarySheet,
   platformOf, unsupportedGroupsOf, PLATFORM_UNSUPPORTED_GROUPS, PLATFORM_SCOPE_NOTE,
+  redactSheetValues, buildRedactedXlsx, buildRedactedXlsxAsync,
 };

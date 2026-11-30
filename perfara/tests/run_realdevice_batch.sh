@@ -19,6 +19,7 @@ LOG="$OUT/realdevice_$(date +%Y%m%d-%H%M%S).log"
 #    而 mktemp 建的是文件 → `cannot open ...\adb.log` → adb server 起不来。
 #    之前没暴露，是因为 server 一直在跑；被 kill 后测试才触发。
 RUNLOG="$(mktemp)"
+FAILED=()
 
 # 直接取 node 的退出码：走 `node | tail` 管道时 $? 是 tail 的状态，永远 0
 run() {
@@ -32,6 +33,7 @@ run() {
   local code=$?
   tail -30 "$RUNLOG" | tee -a "$LOG"
   echo "    [exit=$code]" | tee -a "$LOG"
+  if [ "$code" -ne 0 ]; then FAILED+=("$name"); fi
   sleep 1
 }
 
@@ -58,8 +60,13 @@ run "round2_realdevice" round2_realdevice.js "$D" "$P"
 if [ -n "${PERFARA_TEST_SERIAL:-}" ]; then
   # 弱网 USB 接管专项从 PERFARA_PKG_ROOT（解包后的当前交付包）取采集端；
   # 不设时脚本会回退到写死的旧包路径（已被清理 → ENOENT）。透传为 PERFARA_RD_ROOT。
+  # 必须先转绝对路径：run() 会 cd 到 perfara/tests/realdevice，相对路径在那里解析不到。
   if [ -n "${PERFARA_PKG_ROOT:-}" ]; then
-    export PERFARA_RD_ROOT="$PERFARA_PKG_ROOT/collector"
+    case "$PERFARA_PKG_ROOT" in
+      /*|[A-Za-z]:/*) RD_PKG_ROOT_ABS="$PERFARA_PKG_ROOT" ;;
+      *)               RD_PKG_ROOT_ABS="$PROJ/$PERFARA_PKG_ROOT" ;;
+    esac
+    export PERFARA_RD_ROOT="$RD_PKG_ROOT_ABS/collector"
     run "weaknet_phone" weaknet_phone_realdevice.js
   else
     echo "    [skip] weaknet_phone：未设置 PERFARA_PKG_ROOT（脚本默认指向的旧包已清理，需先解包当前交付包）"
@@ -89,4 +96,9 @@ else
 fi
 
 rm -f "$RUNLOG"
+if [ ${#FAILED[@]} -gt 0 ]; then
+  echo "失败 ${#FAILED[@]} 项: ${FAILED[*]}"
+  echo "REALDEVICE_BATCH_FAILED  log=$LOG"
+  exit 1
+fi
 echo "ALL_REALDEVICE_DONE  log=$LOG"

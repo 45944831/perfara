@@ -22,12 +22,14 @@ for _pkg in (
     "watchfiles",
     "httptools",
     "multipart",
-    "itsdangerous",
 ):
     try:
         _hidden += collect_submodules(_pkg)
-    except Exception:
-        pass
+    except Exception as exc:
+        # 核心依赖收集失败必须中断：否则构建"成功"但运行期 ModuleNotFoundError。
+        if _pkg in ("uvicorn", "fastapi", "sqlalchemy"):
+            raise SystemExit("PyInstaller: 无法收集核心依赖 %s: %r" % (_pkg, exc))
+        print("PyInstaller warn: 无法收集可选依赖 %s: %r" % (_pkg, exc))
 
 _hidden += [
     "backend",
@@ -43,6 +45,18 @@ _hidden += [
     "backend.trend_metrics",
     "backend.logging_setup",
     "backend.version",
+    # M-03：与 perfara_server.spec 保持一致——backend/app.py 用相对导入
+    # from .routers import ...，不显式声明时 PyInstaller 可能漏收导致启动即
+    # ModuleNotFoundError。两份 spec 由 tools/check_spec_sync.py 守卫。
+    "backend.routers",
+    "backend.routers._common",
+    "backend.routers.health",
+    "backend.routers.upload",
+    "backend.routers.projects",
+    "backend.routers.tests",
+    "backend.routers.aliases",
+    "backend.routers.chart_configs",
+    "backend.routers.admin",
     "uvicorn.logging",
     "uvicorn.loops.auto",
     "uvicorn.loops.asyncio",

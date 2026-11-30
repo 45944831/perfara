@@ -24,4 +24,8 @@ contextBridge.exposeInMainWorld('reportLib', {
   exportCompareReport: (ids) => ipcRenderer.invoke('library-export-compare-report', ids),
   /** 当前报告库所在目录（用于提示文案，失败返回空串） */
   historyDir: () => ipcRenderer.invoke('library-history-dir'),
+  /** S-01：从主进程读索引（替代执行用户可写的 history/index.js）。
+   *  返回 { items: Array, exists: boolean }：exists 区分「归档目录里还没有索引文件」
+   *  与「索引文件在但没有记录」，页面据此给不同的空态文案。 */
+  historyIndex: () => ipcRenderer.invoke('library-history-index'),
 });

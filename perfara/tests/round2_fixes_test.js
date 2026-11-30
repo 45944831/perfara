@@ -177,6 +177,34 @@ console.log('-- P-01 / P-04（参数准确性调研落地）--');
     /hz >= 24 && hz <= 480/.test(adbSrc), true);
 }
 
+{
+  // P0：无线连接目标格式白名单（以 '-' 开头会被 adb 当成选项）
+  const WT = require(path.resolve(__dirname, '..', '..', '_client_src', 'app', 'src', 'wifi-target.js'));
+  const mainSrc = fs.readFileSync(path.resolve(__dirname, '..', '..', '_client_src', 'app', 'main.js'), 'utf8');
+  for (const good of ['192.168.1.1:5555', '  10.0.0.2:12345  ']) {
+    check('WiFi 目标接受 ' + JSON.stringify(good), WT.invalidWifiTarget(good) === null, WT.invalidWifiTarget(good));
+  }
+  for (const bad of ['', '-a', '-l', '192.168.1.1', '192.168.1.1:0', '192.168.1.1:65536',
+    '999.1.1.1:5555', '192.168.1.1:5555 --foo']) {
+    check('WiFi 目标拒绝 ' + JSON.stringify(bad), !!WT.invalidWifiTarget(bad), bad);
+  }
+  check('connect/disconnect 两个 IPC 入口都做了校验',
+    (mainSrc.match(/require\('\.\/src\/wifi-target'\)\.invalidWifiTarget\(ipPort\)/g) || []).length === 2, true);
+  check('报告洞察区不再裸拼 innerHTML（转义走唯一实现）',
+    (() => {
+      const html = fs.readFileSync(path.resolve(__dirname, '..', '..', 'perfara', 'collector',
+        'resources', 'reports', 'perf.html'), 'utf8');
+      // C-03：原先这里断言 perf.html 含一份局部 `const esc = ...` 实现；现已统一到
+      // window.__perfaraEscapeHtml —— 洞察区用 escapeHtml / escapeRich，
+      // 不允许再出现「就地自写一份转义」的情况。
+      return html.includes('window.__perfaraEscapeHtml')
+        && html.includes('function escapeHtml(s)')
+        && html.includes('function escapeRich(s)')
+        && !/const\s+esc\s*=\s*\(s\)\s*=>/.test(html)
+        && !html.includes('const esc = (s) => String(s);');
+    })(), true);
+}
+
 console.log(`\n===== 结果: ${pass} PASS / ${fail} FAIL =====`);
 if (FAILED.length) console.log('失败项:\n   - ' + FAILED.join('\n   - '));
 process.exit(fail ? 1 : 0);

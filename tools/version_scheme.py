@@ -40,7 +40,12 @@ RULE_SPEC = {
 
 def parse_version(v):
     """返回 (major, minor) 或 None；拒绝主版本 0 / 次版本 >10 / 前导零 / 三段式 / 日期式。"""
-    m = VERSION_RE.match(str(v if v is not None else '').strip())
+    text = str(v if v is not None else '').strip()
+    # 两段式历史 tag（v2026.1 / v2026.10）同时命中 VERSION_RE 与 LEGACY_RE，
+    # 必须先按 legacy 拒绝，否则 2026 > 2 会被当成「新版本」引导用户降级。
+    if is_legacy_version(text):
+        return None
+    m = VERSION_RE.match(text)
     if not m:
         return None
     major, minor = int(m.group(1)), int(m.group(2))

@@ -4,11 +4,13 @@
 
 只做文本替换，保留数据安全通告本身（下载过的人需要知情），
 仅去掉真实机型（Android 13 中端机型）、系统皮肤（定制 ROM）与设备类型指代（iPhone）。
-用法: python scrub_release_bodies.py <owner> <repo> <token>
+用法（token 只从环境变量读，绝不进脚本 argv 或 curl 命令行）：
+    GITHUB_TOKEN=xxx python scrub_release_bodies.py <owner> <repo>
 """
 import json
-import subprocess
+import os
 import sys
+import urllib.request
 
 REPLACEMENTS = [
     # 通告里描述泄露内容时的设备类型指代
@@ -31,21 +33,33 @@ BANNED = ("generic", "定制 ROM", "iPhone", "examplegame", "vendor", "示例应
           "Player", "PCApp", "设备序列号", "00TQX33Z")
 
 
+def read_token():
+    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if not token:
+        raise SystemExit("缺少 GitHub token：请先设置环境变量 GITHUB_TOKEN")
+    return token
+
+
 def api(method, url, token, payload=None):
-    cmd = ["curl", "-s", "-X", method,
-           "-H", f"Authorization: token {token}",
-           "-H", "Accept: application/vnd.github+json", url]
-    if payload is not None:
-        cmd += ["--data-binary", "@" + payload]
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
-    return json.loads(r.stdout) if r.stdout.strip() else {}
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("Authorization", "token " + token)
+    req.add_header("Accept", "application/vnd.github+json")
+    if data:
+        req.add_header("Content-Type", "application/json; charset=utf-8")
+    with urllib.request.urlopen(req, timeout=90) as r:
+        body = r.read()
+        return json.loads(body) if body else {}
 
 
 def main():
-    owner, repo, token = sys.argv[1], sys.argv[2], sys.argv[3]
+    if len(sys.argv) < 3:
+        print("usage: GITHUB_TOKEN=xxx python scrub_release_bodies.py <owner> <repo>")
+        return 1
+    owner, repo = sys.argv[1], sys.argv[2]
+    token = read_token()
     rels = api("GET", f"https://api.github.com/repos/{owner}/{repo}/releases?per_page=20", token)
     by_tag = {r["tag_name"]: r for r in rels}
-    payload_path = "C:/Users/user/AppData/Local/Temp/release_body_patch.json"
 
     for tag in TARGET_TAGS:
         rel = by_tag.get(tag)
@@ -63,10 +77,8 @@ def main():
         if new == body:
             print(f"[skip] {tag} 无需修改")
             continue
-        with open(payload_path, "w", encoding="utf-8") as f:
-            json.dump({"body": new}, f, ensure_ascii=False)
         res = api("PATCH", f"https://api.github.com/repos/{owner}/{repo}/releases/{rel['id']}",
-                  token, payload_path)
+                  token, {"body": new})
         ok = "body" in res
         print(f"[{'OK' if ok else 'ERR'}] {tag} (id={rel['id']}) body 已更新"
               + ("" if ok else f" -> {res.get('message', res)}"))

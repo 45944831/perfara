@@ -11,7 +11,7 @@ const OUT = process.argv[2] || path.join(os.tmpdir(), 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-shot-'));
 for (const f of ['perf.html', 'echarts.min.js']) fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f));
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
 
 (async () => {

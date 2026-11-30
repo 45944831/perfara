@@ -19,9 +19,9 @@ const pw = require('playwright-core');
 const PROJ = path.resolve(__dirname, '..', '..', '..');
 const REPORTS = path.join(PROJ, 'perfara', 'collector', 'resources', 'reports');
 const HIST = path.join(REPORTS, 'history');
-const OUT = process.argv[2] || path.join(__dirname, '_shots');
+const OUT = process.argv[2] || path.join(__dirname, '..', '_run_out', 'shots');
 fs.mkdirSync(OUT, { recursive: true });
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {

@@ -34,7 +34,7 @@ for (const f of ['perf.html', 'library.html', 'echarts.min.js']) {
   const src = path.join(REPORTS, f);
   if (fs.existsSync(src)) fs.copyFileSync(src, path.join(ROOT, f));
 }
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
 
 const APP = 'E:/WorkBuddy1/2026-10-19-13-59-27/_client_src/app';

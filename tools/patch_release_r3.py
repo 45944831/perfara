@@ -2,11 +2,13 @@
 # -*- coding: utf-8 -*-
 """把 Release 正文从 r2 更新到 r3（r3 = r2 重打 app.asar 去掉测试机型注释，功能无差异）。
 
-用法: python patch_release_r3.py <owner> <repo> <token>
+用法（token 只从环境变量读，绝不进脚本 argv 或 curl 命令行）：
+    GITHUB_TOKEN=xxx python patch_release_r3.py <owner> <repo>
 """
 import json
-import subprocess
+import os
 import sys
+import urllib.request
 
 R3 = {
     "name": "Perfara_Portable_20261021_r3.zip",
@@ -63,21 +65,33 @@ TARGETS = {
 }
 
 
+def read_token():
+    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if not token:
+        raise SystemExit("缺少 GitHub token：请先设置环境变量 GITHUB_TOKEN")
+    return token
+
+
 def api(method, url, token, payload=None):
-    cmd = ["curl", "-s", "-X", method,
-           "-H", f"Authorization: token {token}",
-           "-H", "Accept: application/vnd.github+json", url]
-    if payload is not None:
-        cmd += ["--data-binary", "@" + payload]
-    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
-    return json.loads(r.stdout) if r.stdout.strip() else {}
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("Authorization", "token " + token)
+    req.add_header("Accept", "application/vnd.github+json")
+    if data:
+        req.add_header("Content-Type", "application/json; charset=utf-8")
+    with urllib.request.urlopen(req, timeout=90) as r:
+        body = r.read()
+        return json.loads(body) if body else {}
 
 
 def main():
-    owner, repo, token = sys.argv[1], sys.argv[2], sys.argv[3]
+    if len(sys.argv) < 3:
+        print("usage: GITHUB_TOKEN=xxx python patch_release_r3.py <owner> <repo>")
+        return 1
+    owner, repo = sys.argv[1], sys.argv[2]
+    token = read_token()
     rels = api("GET", f"https://api.github.com/repos/{owner}/{repo}/releases?per_page=20", token)
     by_tag = {r["tag_name"]: r for r in rels}
-    payload_path = "C:/Users/user/AppData/Local/Temp/release_r3_patch.json"
 
     for tag, pairs in TARGETS.items():
         rel = by_tag.get(tag)
@@ -99,10 +113,8 @@ def main():
         if new == body:
             print(f"[skip] {tag} 无需修改")
             continue
-        with open(payload_path, "w", encoding="utf-8") as f:
-            json.dump({"body": new}, f, ensure_ascii=False)
         res = api("PATCH", f"https://api.github.com/repos/{owner}/{repo}/releases/{rel['id']}",
-                  token, payload_path)
+                  token, {"body": new})
         ok = "body" in res
         note = f"（{len(missed)} 条未命中: {missed}）" if missed else ""
         print(f"[{'OK' if ok else 'ERR'}] {tag} 应用 {applied} 处替换{note}"

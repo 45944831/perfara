@@ -22,9 +22,9 @@ const pw = require('playwright-core');
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const PERFARA = path.join(REPO, 'perfara');
 const PY = path.join(REPO, 'tools', '.venv', 'Scripts', 'python.exe');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 const SEED = path.join(PERFARA, '_seed', 'webperf.db');
-const PORT = 8147;
+const PORT = Number(process.env.PERFARA_TEST_PORT || 8147);
 const BASE = `http://127.0.0.1:${PORT}`;
 const UID = 'perfara123'; // 演示账号：只能看种子快照内的记录，正是新用户首启看到的形态
 

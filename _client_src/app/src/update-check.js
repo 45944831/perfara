@@ -140,12 +140,13 @@ async function fetchLatestRelease(options) {
     // 版本号已从日期式（v2026.11.02）改为 1.0→1.10→2.0… 序列式。
     // GitHub 上仍挂着大量历史日期 tag，若按纯数字段比较，2026 会被当成比 1 大，
     // 用户一启动就会看到指向旧包的「新版本」。这里显式过滤掉不合规范的 tag。
+    // 双保险：parseVersion 已在 version-scheme.js 内先判 legacy，
+    // 这里再显式挡一次，避免有人只改解析规则后漏掉更新提示链路。
+    if (isLegacyVersion(tag)) {
+      return { ok: true, update: null, reason: 'legacy date-based tag' };
+    }
     if (!isValidVersion(tag)) {
-      return {
-        ok: true,
-        update: null,
-        reason: isLegacyVersion(tag) ? 'legacy date-based tag' : 'unsupported tag format',
-      };
+      return { ok: true, update: null, reason: 'unsupported tag format' };
     }
     if (!isNewerVersion(tag, currentVersion)) {
       return { ok: true, update: null };

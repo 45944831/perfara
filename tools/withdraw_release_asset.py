@@ -1,8 +1,8 @@
 """下架指定 Release 的下载资产：先备份元数据，再删资产，最后在正文顶部加下架说明。
 
-用法：
-    python tools/withdraw_release_asset.py <token> v2026.10.21 v2026.10.20
-    python tools/withdraw_release_asset.py <token> --reason stale v2026.10.23
+用法（token 只从环境变量读取，绝不进命令行/进程列表）：
+    GITHUB_TOKEN=xxx python tools/withdraw_release_asset.py v2026.10.21 v2026.10.20
+    GITHUB_TOKEN=xxx python tools/withdraw_release_asset.py --reason stale v2026.10.23
 
 --reason 决定下架说明的措辞：
     leak （默认）包里含未脱敏的真实数据（序列号 / 机型 / 包名），为免继续分发而下架
@@ -20,14 +20,20 @@
 """
 import json
 import os
-import ssl
 import sys
 import urllib.request
 
 REPO = '45944831/perfara'
 API = 'https://api.github.com/repos/' + REPO
 NEW_TAG = 'v2026.10.27'
-CTX = ssl._create_unverified_context()
+
+
+def read_token():
+    """从环境变量取 token；禁止命令行传参，避免进入进程列表与 shell 历史。"""
+    token = (os.environ.get('GITHUB_TOKEN') or os.environ.get('GH_TOKEN') or '').strip()
+    if not token:
+        raise SystemExit('缺少 GitHub token：请先设置环境变量 GITHUB_TOKEN')
+    return token
 
 REASONS = {
     'leak': '该版打包文件内含未脱敏的真实数据（设备序列号 / 机型 / 应用包名等），为免继续分发，已删除压缩包资产。',
@@ -45,7 +51,7 @@ def call(url, token, method='GET', payload=None):
     req.add_header('Accept', 'application/vnd.github+json')
     if data:
         req.add_header('Content-Type', 'application/json; charset=utf-8')
-    with urllib.request.urlopen(req, timeout=90, context=CTX) as r:
+    with urllib.request.urlopen(req, timeout=90) as r:
         body = r.read()
         return r.status, (json.loads(body) if body else None)
 
@@ -89,7 +95,7 @@ def strip_leading_note(body):
 def main():
     argv = sys.argv[1:]
     if not argv:
-        print('usage: withdraw_release_asset.py <token> [--reason leak|stale] <tag> [tag...]')
+        print('usage: GITHUB_TOKEN=xxx withdraw_release_asset.py [--reason leak|stale] <tag> [tag...]')
         return 1
     reason = 'leak'
     if '--reason' in argv:
@@ -102,10 +108,10 @@ def main():
     if reason not in REASONS:
         print('未知措辞 %r，可选：%s' % (reason, ' / '.join(REASONS)))
         return 1
-    token = argv[0]
-    tags = argv[1:]
+    token = read_token()
+    tags = argv
     if not tags:
-        print('usage: withdraw_release_asset.py <token> [--reason leak|stale] <tag> [tag...]')
+        print('usage: GITHUB_TOKEN=xxx withdraw_release_asset.py [--reason leak|stale] <tag> [tag...]')
         return 1
     print('下架说明措辞: %s\n' % reason)
 

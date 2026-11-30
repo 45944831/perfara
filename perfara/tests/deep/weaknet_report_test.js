@@ -251,6 +251,30 @@ check('没有 data.weaknet 就不渲染', /!data\.weaknet\) return true/.test(pe
 check('加载段剔除复用页面主体口径', /window\.PerfStats\s*=\s*\{/.test(perfHtml) && /PerfStats\.analyseLoading/.test(perfHtml), true);
 check('重算用原始 perf 数组（不走图上的抽稀点）', /var rows = Array\.isArray\(data\.perf\)/.test(perfHtml), true);
 
+// C-03 同步：弱网 IIFE 的转义必须与报告页共用一份实现。
+// 旧实现只转义 & < > "，漏了单引号 '；场景名 / 来源 / 范围都是用户可改的外部数据，
+// 一旦有人把委托改回本地实现，这里要能拦住。
+{
+  const escDef = /window\.__perfaraEscapeHtml\s*=\s*function\s*\(s\)\s*\{[\s\S]*?\n\s*\};/.exec(perfHtml);
+  check('perf.html 有唯一转义实现 window.__perfaraEscapeHtml', !!escDef, !!escDef);
+  if (escDef) {
+    check('唯一转义实现覆盖 & < > " 五个字符（含单引号）',
+      /\[&<>"']\/g/.test(escDef[0]) && /&#39;/.test(escDef[0]), escDef[0]);
+    // 运行时实测：不能只看正则在不在，要确认单引号真的被替换
+    const fakeWindow = {};
+    const escapeHtml = new Function('window', escDef[0] + '\nreturn window.__perfaraEscapeHtml;')(fakeWindow);
+    const escaped = escapeHtml(`<b x='y'>&"`);
+    check('唯一转义实现实测：单引号被转义',
+      escaped === '&lt;b x=&#39;y&#39;&gt;&amp;&quot;', escaped);
+  }
+  const wnStart = perfHtml.indexOf('__WEAKNET_REPORT_V1__');
+  const wnBlock = wnStart >= 0 ? perfHtml.slice(wnStart, wnStart + 40000) : '';
+  check('弱网 IIFE 的 esc 委托唯一入口（无本地转义实现）',
+    /function esc\(s\)\s*\{\s*return window\.__perfaraEscapeHtml\(s\);\s*\}/.test(wnBlock), true);
+  const escCalls = (wnBlock.match(/\besc\(/g) || []).length;
+  check('弱网外部数据（来源/场景名/范围）都走 esc', escCalls >= 4, escCalls);
+}
+
 const dataJsSrc = fs.readFileSync(path.join(APP, 'src', 'reports-data-js.js'), 'utf8');
 check('归档整份 payload（weaknet 随 history 一起保留）', /JSON\.stringify\(payload\)/.test(dataJsSrc), true);
 

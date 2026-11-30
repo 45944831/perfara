@@ -6,8 +6,8 @@ const path = require('path');
 const pw = require('playwright-core');
 
 const ROOT = path.join(__dirname, 'fixtures_fps_harness');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const OUT = process.argv[2] || path.join(__dirname, '_shots');
+const EDGE = require('../browser.js')();
+const OUT = process.argv[2] || path.join(__dirname, '..', '_run_out', 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
 
@@ -36,7 +36,12 @@ function check(name, cond, detail) {
     const errs = [];
     page.on('pageerror', e => errs.push(e.message));
     await page.goto(`http://127.0.0.1:${port}/harness.html`, { waitUntil: 'load' });
-    await page.waitForTimeout(2600); // 等若干帧数据
+    // 不再固定 sleep 2.6s：等图表实例与 canvas 真正就绪后再稳定一帧，
+    // 换机/慢 CPU 下不会因动画未完而假红，快机也不必白等。
+    await page.waitForFunction(() => !!window.chartMgr
+      && !!document.querySelector('#chart-fps canvas')
+      && document.querySelector('#chart-fps canvas').width > 0, undefined, { timeout: 8000 });
+    await page.waitForTimeout(200);
     // 量化：从 canvas 顶部条带像素检测。图例与轴名称都在 y<20 的条带里。
     // 若图例居中，条带中央应有内容（图例），而右缘 44~60px 区域不应有灰色文字（卡顿名称不会被盖住=仍存在，但与图例不相交）。
     // 直接采用几何判定：用 echarts 内部 opt 计算图例矩形 vs 轴名称位置不可靠，改用像素法：

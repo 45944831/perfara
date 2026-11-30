@@ -8,6 +8,19 @@
        顺序：同目录本地文件（离线可用）→ CDN → 空实现兜底，保证表格照常渲染。
        图表初始化在 ChartManager.init() 里 await window.echartsReady()。 -->
   <script>
+    /**
+     * 全文件唯一的 HTML 转义实现（C-03）。
+     *
+     * perf.html 此前同时存在 escapeHtml / esc 两套等价工具，弱网 IIFE 与参数说明
+     * IIFE 还各写了一份：后续只改其中一处，就会出现「有的字段转义、有的没转义」
+     * 的漂移。此处定为唯一实现，其余脚本块一律委托本函数。
+     * 字符集含 5 个 & < > " '（弱网侧原实现漏了单引号）。
+     */
+    window.__perfaraEscapeHtml = function (s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    };
     window.echartsReady = (function () {
       let p = null;
       function loadOne(src) {
@@ -107,6 +120,10 @@ body {
   font-size: 16px;
   color: var(--accent);
 }
+
+/* i18n 长文案：顶栏标题不允许把页面撑宽（连续无空格的设备/应用名会顶到 1800px+） */
+.topbar-left { min-width: 0; overflow: hidden; }
+#hdr-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .topbar-controls {
   display: flex;
@@ -454,7 +471,10 @@ select[disabled] { opacity: 0.85; cursor: default; }
   width: 100%;
 }
 .rm-main { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex-wrap: wrap; }
-.rm-device { font-size: 14px; font-weight: 600; color: var(--text); letter-spacing: .2px; }
+.rm-device {
+  font-size: 14px; font-weight: 600; color: var(--text); letter-spacing: .2px;
+  min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .rm-app {
   font-size: 12px; color: var(--text2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw;
@@ -1062,10 +1082,9 @@ body { overflow-x: hidden; }
     '采集开销': 'overhead', 'overhead': 'overhead',
   };
 
+  // C-03：转义统一走全文件唯一实现（见首块 window.__perfaraEscapeHtml）
   function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
+    return window.__perfaraEscapeHtml(s);
   }
 
   function keyOf(name) {
@@ -1593,7 +1612,7 @@ body { overflow-x: hidden; }
 
   /* ===== 渲染抽稀 =====
      1 小时采集（1 Hz）= 3600 点，报告页有 12 张图，首屏一次性要 echarts 画 4 万+ 点
-     （实测占报告打开耗时的 60% 以上）。客户端图表早有 MAX_RENDER_POINTS=2000 的
+     （实测占报告打开耗时的 60% 以上）。客户端图表早有 MAX_RENDER_POINTS=900 的
      隔点抽稀，报告页一直漏了：dataZoom 有 7 处，但缩放前已经付了全量渲染成本。
      这里与客户端同策略：单 series 超过 2000 点就按 step 等间隔取样再交给 echarts。
      注意：只影响「渲染视图」，state.times / state.series 仍是全量原始数据，
@@ -1606,12 +1625,21 @@ body { overflow-x: hidden; }
    * 直接引用 tags / loadingInfo 会拿不到，故用这个脚本级 Set 中转。
    */
   const DECIMATE_ANCHORS = new Set();
+  /** 写入锚点；P-03：返回是否与旧集合不同，不变则调用方无需重绘 */
   function setDecimateAnchors(indices) {
-    DECIMATE_ANCHORS.clear();
+    const next = new Set();
     for (const i of (indices || [])) {
       const k = i | 0;
-      if (k >= 0) DECIMATE_ANCHORS.add(k);
+      if (k >= 0) next.add(k);
     }
+    if (next.size === DECIMATE_ANCHORS.size) {
+      let same = true;
+      for (const k of next) if (!DECIMATE_ANCHORS.has(k)) { same = false; break; }
+      if (same) return false;
+    }
+    DECIMATE_ANCHORS.clear();
+    for (const k of next) DECIMATE_ANCHORS.add(k);
+    return true;
   }
   function decimateAnchors(len) {
     const out = new Set();
@@ -1641,6 +1669,10 @@ body { overflow-x: hidden; }
   class ChartManager {
     constructor() {
       this._charts = {}; this._data = {}; this._ready = false; this._onReadyCbs = [];
+      // P-02：destroy 后不再被 init 的异步引导重建
+      this._disposed = false; this._bootRaf = null; this._bootTimer = null;
+      // C-02：最后一批数据（实例重建后据此恢复）
+      this._lastQueued = null;
       /** @type {string[]|null} 视口外待补画的图（分帧渲染队列） */
       this._pendingRest = null;
       /** @type {*} 补画定时器句柄：同一时刻只排一条链，避免多批数据各排一队 */
@@ -1652,7 +1684,15 @@ body { overflow-x: hidden; }
       this._onReadyCbs.push(cb);
     }
     init() {
-      const boot = () => requestAnimationFrame(() => setTimeout(() => this._doInit(), 120));
+      // P-02：与客户端 charts.js 同口径 —— 保存句柄可取消，destroy 后不复活。
+      const boot = () => {
+        if (this._disposed) return;
+        this._bootRaf = requestAnimationFrame(() => {
+          this._bootRaf = null;
+          if (this._disposed) return;
+          this._bootTimer = setTimeout(() => { this._bootTimer = null; this._doInit(); }, 120);
+        });
+      };
       // echarts 异步加载（见文件头 window.echartsReady）：等库就绪再建图表
       if (typeof window.echartsReady === 'function') {
         window.echartsReady().then(boot, boot);
@@ -1661,6 +1701,7 @@ body { overflow-x: hidden; }
       }
     }
     _doInit() {
+      if (this._disposed) return;
       for (const [name, cfg] of Object.entries(CHART_CONFIGS)) {
         const el = document.getElementById(cfg.el);
         if (!el) continue;
@@ -1670,10 +1711,34 @@ body { overflow-x: hidden; }
         if (!cfg.dynamic) chart.setOption(this._buildOption(name, cfg));
       }
       this._ready = true;
-      const ro = new ResizeObserver(() => { for (const c of Object.values(this._charts)) c.resize(); });
+      // 尺寸变化统一走 120ms 防抖：ResizeObserver 在滚动、指标显隐、统计表展开时
+      // 都会触发，原实现每次回调就把 12 张图各 resize 一次，拖动窗口时一帧能打十几次，
+      // 每次 resize 都要重排画布，长报告会明显掉帧。合并成一次后拖动窗口只重排一帧。
+      let lastW = -1, lastH = -1, resizeTimer = null;
+      const resizeAll = () => {
+        resizeTimer = null;
+        const w = window.innerWidth, h = window.innerHeight;
+        if (w === lastW && h === lastH) return;
+        lastW = w; lastH = h;
+        for (const c of Object.values(this._charts)) { try { c.resize(); } catch (_) {} }
+      };
+      const scheduleResize = () => {
+        if (resizeTimer != null) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(resizeAll, 120);
+      };
+      // C-02：从 bfcache 恢复时要重排一次（窗口尺寸可能变了），把重排入口挂到实例上。
+      this._resizeAll = resizeAll;
+      // 老 webview 没有 ResizeObserver 时只靠 window.resize，不能让异常打断后续初始化
+      const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleResize) : null;
       const grid = document.querySelector('.charts-grid');
-      if (grid) ro.observe(grid);
-      window.addEventListener('resize', () => { for (const c of Object.values(this._charts)) c.resize(); });
+      if (ro && grid) ro.observe(grid);
+      window.addEventListener('resize', scheduleResize, { passive: true });
+      this._teardown = () => {
+        if (resizeTimer != null) { clearTimeout(resizeTimer); resizeTimer = null; }
+        if (this._restTimer != null) { clearTimeout(this._restTimer); this._restTimer = null; }
+        window.removeEventListener('resize', scheduleResize);
+        try { if (ro) ro.disconnect(); } catch (_) {}
+      };
       // flush queued updates that arrived before init
       if (this._queued && this._queued.length) {
         const q = this._queued.slice();
@@ -1701,6 +1766,57 @@ body { overflow-x: hidden; }
     }
 
     /**
+     * 释放图表实例、监听与定时器。
+     *
+     * 静态报告通常在页面卸载时一并回收，但报告会被「新窗口打开 → 关闭 → 再开」，
+     * 也会被测试框架在同一页面反复重建；没有显式销毁时 echarts 实例、ResizeObserver
+     * 与补画定时器会挂在 detached 节点上继续持有内存（12 张图 × 数千点）。
+     */
+    destroy() {
+      if (this._disposed) return;
+      this._disposed = true;
+      if (this._bootRaf != null) { cancelAnimationFrame(this._bootRaf); this._bootRaf = null; }
+      if (this._bootTimer != null) { clearTimeout(this._bootTimer); this._bootTimer = null; }
+      if (typeof this._teardown === 'function') { try { this._teardown(); } catch (_) {} }
+      this._teardown = null;
+      for (const name of Object.keys(this._charts)) {
+        try { this._charts[name].dispose(); } catch (_) {}
+        delete this._charts[name];
+      }
+      this._ready = false;
+      this._pendingRest = null;
+      this._queued = [];
+      this._onReadyCbs = [];
+    }
+
+    /**
+     * 从 bfcache 恢复（页面被冻结后重新显示）。
+     *
+     * C-02：pagehide(persisted=true) 时我们没有销毁图表，实例与数据都还在，
+     * 但窗口尺寸可能变了、canvas 也可能已被系统回收像素 → 这里重排一次并重绘。
+     * 若实例已被销毁（例如用户关过窗口又从历史恢复），则重新走一次引导。
+     */
+    resume() {
+      if (this._disposed) {
+        // 已被销毁：无法复用旧实例，重建一份并把数据灌回去
+        this._disposed = false;
+        this._ready = false;
+        this._charts = {}; this._data = {};
+        this._onReadyCbs = [];
+        this.init();
+        if (this._lastQueued && this._lastQueued.length) {
+          const q = this._lastQueued.slice();
+          this._lastQueued = [];
+          this.updateMany(q);
+        }
+        return;
+      }
+      if (!this._ready) { this.init(); return; }
+      try { if (typeof this._resizeAll === 'function') this._resizeAll(); } catch (_) {}
+      try { this.rerenderAll(); } catch (_) {}
+    }
+
+    /**
      * 批量追加采样点：先全部写进 state，再每张图只 setOption 一次。
      *
      * 旧实现是调用方 `pts.forEach(p => chartMgr.update(p))`，即每个点对 11 张图
@@ -1709,6 +1825,8 @@ body { overflow-x: hidden; }
      */
     updateMany(list) {
       if (!Array.isArray(list) || !list.length) return;
+      // C-02：记住最后一批数据，实例若被销毁后需要重建，可据此灌回去。
+      this._lastQueued = list.slice();
       if (!this._ready) {
         if (!this._queued) this._queued = [];
         for (const d of list) this._queued.push(d);
@@ -1889,10 +2007,23 @@ body { overflow-x: hidden; }
     return parts.filter(Boolean).join('   ');
   }
 
+  /** 唯一的对外转义入口：C-03 起所有转义都委托首块的 window.__perfaraEscapeHtml */
   function escapeHtml(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
-      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
-    ));
+    return window.__perfaraEscapeHtml(s);
+  }
+
+  /**
+   * 白名单富文本：先整体转义，再只还原 <b>/</b>。
+   *
+   * 解读里的 lead / next / methodNote 由内部文案拼成，其中含 <b>数字强调</b>。
+   * 早前它们「不转义」直接拼 innerHTML —— 等于用「不转义」来表达富文本，
+   * 一旦某条文案混进设备名等外部字段就会形成存储型 XSS。
+   * 这里改成「转义 + 白名单还原」：保住强调排版，同时对任意其它标签免疫。
+   */
+  function escapeRich(s) {
+    return escapeHtml(s)
+      .replace(/&lt;b&gt;/gi, '<b>')
+      .replace(/&lt;\/b&gt;/gi, '</b>');
   }
 
   function pad2(n) { return String(n).padStart(2, '0'); }
@@ -1918,12 +2049,29 @@ body { overflow-x: hidden; }
     return isNaN(p) ? null : new Date(p);
   }
 
+  // C-03：唯一时长口径 —— 页首概要条、统计表（Drop/时、Jank/10min）、
+  // buildInsight 折算共用本函数。此前 buildInsight 自带一份 iDurationSec()，
+  // 只认数字时间戳且取首末点差；ISO 字符串时间戳时统计表退化成「只报计数仍带
+  // 次/10min 单位」，与解读侧的正常折算矛盾。这里统一为「解析后取 max-min」，
+  // 兼容数字与 ISO 字符串，对非单调时间戳也稳定。
   function reportDurationSec() {
     const rows = (typeof data !== 'undefined' && data && Array.isArray(data.perf)) ? data.perf : [];
     if (rows.length < 2) return null;
-    const a = rows[0].timestamp, b = rows[rows.length - 1].timestamp;
-    if (typeof a !== 'number' || typeof b !== 'number') return null;
-    return Math.max(1, Math.round((b - a) / 1000));
+    const ts = [];
+    for (const it of rows) {
+      if (!it) continue;
+      const t = it.timestamp;
+      let ms = null;
+      if (typeof t === 'number') {
+        if (!isNaN(t)) ms = t;
+      } else if (t != null) {
+        const p = Date.parse(String(t));
+        if (!isNaN(p)) ms = p;
+      }
+      if (ms != null) ts.push(ms);
+    }
+    if (ts.length < 2) return null;
+    return Math.max(1, Math.round((Math.max.apply(null, ts) - Math.min.apply(null, ts)) / 1000));
   }
 
   /**
@@ -2298,6 +2446,22 @@ body { overflow-x: hidden; }
 
     const chartMgr = new ChartManager();
     chartMgr.init();
+    // 页面卸载时主动释放（dispose 12 个 echarts 实例 + 摘监听 + 清补画定时器）。
+    // C-02：pagehide 在「进入 bfcache」时同样会触发，只是 event.persisted === true。
+    // 那时页面只是被冻结（状态、DOM、图表实例都还在），回来时无需重建；若照常销毁，
+    // 从「后退/前进」回来就会看到正文还在、图表全空的页面，且没有自愈路径。
+    // 因此 persisted 时不销毁，改由 pageshow 触发一次恢复渲染。
+    let chartReleased = false;
+    window.addEventListener('pagehide', (e) => {
+      if (e && e.persisted) return;   // 进 bfcache：保留实例，等 pageshow 恢复
+      if (chartReleased) return;
+      chartReleased = true;
+      try { chartMgr.destroy(); } catch (_) {}
+    });
+    window.addEventListener('pageshow', (e) => {
+      if (!e || !e.persisted) return;  // 首次加载 / 非 bfcache 恢复：无事可做
+      try { chartMgr.resume(); } catch (_) {}
+    });
 
     const perf = Array.isArray(data.perf) ? data.perf : [];
     if (!perf.length) return;
@@ -2322,10 +2486,44 @@ body { overflow-x: hidden; }
       return out;
     }
 
+    /**
+     * 预先计算抽稀锚点（子场景 / 加载段边界下标）。
+     *
+     * P-01：此前锚点在 applyTagBackgroundToCharts 里算，而那是在第一次
+     * chartMgr.updateMany(pts) 之后 —— 于是长报告（点数 > MAX_RENDER_POINTS）
+     * 首屏先按「无锚点」抽稀渲染一遍，等锚点从空集变成非空集又整体重绘一遍，
+     * 12 张图的全量 setOption 付了两次（单次约 900ms）。
+     * 「锚点未变就不重绘」那条优化只对短报告成立，对最该优化的长报告毫无收益。
+     *
+     * 现在把锚点计算提到首绘之前：第一次渲染就带上锚点，
+     * applyTagBackgroundToCharts 里 setDecimateAnchors 返回 false（未变化），
+     * 不会触发第二次重绘；它只负责把 markArea 打到已有曲线上。
+     *
+     * @param {Array} pts 已归一化的采样点（取 FPS 序列判定加载段；
+     *                   与 fpsStatPts 用的是同一份序列，ensureLoadingInfo 的缓存一致）
+     */
+    function prepareDecimateAnchors(pts) {
+      try {
+        const anchors = [];
+        if (Array.isArray(tags)) {
+          for (const t of tags) {
+            if (Array.isArray(t) && t.length >= 2) { anchors.push(t[0], t[1]); }
+          }
+        }
+        const linfo = ensureLoadingInfo((pts || []).map(p => p.fps));
+        if (linfo && Array.isArray(linfo.segments)) {
+          for (const g of linfo.segments) { anchors.push(g.start, g.end); }
+        }
+        setDecimateAnchors(anchors);
+      } catch (_) {}
+    }
+
     function applyTagBackgroundToCharts() {
       const markColor = 'rgba(121, 212, 247, 0.14)'; // light blue
       // 抽稀锚点：子场景与加载段的边界必须保留在渲染视图里，
       // 否则 markArea 依赖的分类值在抽稀后的 x 轴上不存在，底纹会整块消失。
+      // P-01：锚点已在首绘之前由 prepareDecimateAnchors 写入，这里 setDecimateAnchors
+      // 会返回 false（集合未变），因此不会再触发一次全量重绘。
       try {
         const firstTimes = chartMgr._data[Object.keys(CHART_CONFIGS)[0]]?.times || [];
         const anchors = [];
@@ -2338,8 +2536,8 @@ body { overflow-x: hidden; }
         if (linfo && Array.isArray(linfo.segments)) {
           for (const g of linfo.segments) { anchors.push(g.start, g.end); }
         }
-        setDecimateAnchors(anchors);
-        if (firstTimes.length > MAX_RENDER_POINTS) chartMgr.rerenderAll();
+        const anchorChanged = setDecimateAnchors(anchors);
+        if (anchorChanged && firstTimes.length > MAX_RENDER_POINTS) chartMgr.rerenderAll();
       } catch (_) {}
       for (const [chartName, cfg] of Object.entries(CHART_CONFIGS)) {
         const state = chartMgr._data[chartName];
@@ -2913,7 +3111,10 @@ body { overflow-x: hidden; }
           if (anchor && anchor.parentNode === cards) cards.insertBefore(card, anchor);
           else cards.appendChild(card);
         }
-        card.hidden = false;
+        // 这四张卡带 data-metric="fps"，但它们在 metricConfig 隐藏逻辑之后才被
+        // 动态创建，无条件 hidden=false 会把「关闭 fps 组」的用户选择覆盖掉。
+        // 与静态卡片保持同一口径：采集时关掉 fps 组就必须全部隐藏。
+        card.hidden = !!(_mcNorm && _mcNorm.fps === false);
         const _lb = card.querySelector('.card-label');
         _lb.textContent = d.label;
         if (d.info && window.MetricInfo) { _lb.setAttribute('data-info', d.info); MetricInfo.decorate(_lb); }
@@ -3376,18 +3577,9 @@ body { overflow-x: hidden; }
       return (typeof v === 'number' && !isNaN(v)) ? v.toFixed(d == null ? 1 : d) : '--';
     }
 
-    /** 报告时长（秒）：优先用原始时间戳差值 */
+    /** 报告时长（秒）：C-03 统一复用顶层 reportDurationSec()，避免两份算法漂移 */
     function iDurationSec() {
-      const rows = (typeof perf !== 'undefined' && Array.isArray(perf)) ? perf : [];
-      const ts = iNums(rows.map(it => {
-        if (!it) return null;
-        const t = it.timestamp;
-        if (typeof t === 'number') return t;
-        const p = Date.parse(String(t));
-        return isNaN(p) ? null : p;
-      }));
-      if (ts.length >= 2) return Math.max(1, Math.round((Math.max.apply(null, ts) - Math.min.apply(null, ts)) / 1000));
-      return null;
+      return reportDurationSec();
     }
 
     function iDurationText(sec) {
@@ -3572,13 +3764,10 @@ body { overflow-x: hidden; }
       const hasExclusion = out.excludedSec > 0;
 
       /* ---------- 帧率目标：设备自报优先，无设备值再吸附到刷新率档位 ---------- */
-      // S-01：此前这里自带一份旧 7 档表 + ceil/30 兜底，与 KPI 卡（走 deviceTargetHz /
-      // snapFpsTarget）不是同一口径 —— 同一页会出现两个「目标帧率」，评分也跟着偏。
-      let fpsTarget = deviceTargetHz();
-      if (fpsTarget == null && fpsP95 != null && fpsP95 > 0) {
-        for (const c of REFRESH_RATES_SHARED) { if (c >= fpsP95 * 0.97) { fpsTarget = c; break; } }
-        if (fpsTarget == null) fpsTarget = Math.ceil(fpsP95);
-      }
+      // C-01：直接复用 KPI 卡的同一实现，不再自带第二份吸附逻辑。
+      // 此前这里的循环漏了 `c <= p95 * 1.10` 上界：P95=31 时 KPI 卡回退到 32Hz
+      // 而解读区吸附到 48Hz，同一页两个目标帧率、评分与结论互相矛盾。
+      const fpsTarget = deviceTargetHz() || snapFpsTarget(fpsP95);
 
       /* ---------- 综合性能指数（参考） ----------
        * 口径诚实性修正（2026-11-17 全网核查）：复合指标方法论禁止给缺失维度填「中性偏好」值。
@@ -4258,7 +4447,9 @@ body { overflow-x: hidden; }
       if (r.excludedSec > 0) {
         subHtml += ' · <span class="sub-cut">已排除 ' + r.excludedSegs + ' 段加载 ' + r.excludedSec + 's</span>';
       }
-      const esc = (s) => String(s);
+      // 内部固定文案也不能裸拼 innerHTML：设备名/label 一旦并入这些结构就会形成存储型 XSS。
+      // C-03：原先这里另写了一份局部 esc()，与全文件的 escapeHtml 语义相同、名字不同，
+      // 后续只改一处就会出现「有的字段转义、有的没转义」的漂移。统一改用 escapeHtml。
 
       // 方案 A（2026-11-20）：一眼速览与解读总结合并为唯一头部。
       // 旧结构是「一眼速览卡 + insight-head(title/badge) + insight-lead」——
@@ -4279,17 +4470,17 @@ body { overflow-x: hidden; }
         }
         html += '<div class="glance' + (glanceTone ? ' glance--' + glanceTone : '') + '">'
           + '<div class="glance-top"><span class="glance-label">解读总结</span>'
-          + '<span class="glance-verdict">' + esc(g.verdict) + '</span></div>'
-          + '<div class="insight-lead">' + leadText + '</div>';
+          + '<span class="glance-verdict">' + escapeHtml(g.verdict) + '</span></div>'
+          + '<div class="insight-lead">' + escapeRich(leadText) + '</div>';
         if (g.stats.length) {
           html += '<div class="glance-chips">';
           for (const st of g.stats) {
             const stTone = st.tone ? ' glance-chip--' + st.tone : '';
-            html += '<span class="glance-chip' + stTone + '">' + esc(st.k) + '<b>' + esc(st.v) + '</b></span>';
+            html += '<span class="glance-chip' + stTone + '">' + escapeHtml(st.k) + '<b>' + escapeHtml(st.v) + '</b></span>';
           }
           html += '</div>';
         }
-        html += '<div class="glance-focus"><b>先看这里：</b>' + g.next + '</div>';
+        html += '<div class="glance-focus"><b>先看这里：</b>' + escapeRich(g.next) + '</div>';
         if (subHtml) html += '<div class="glance-sub">采样信息 · ' + subHtml + '</div>';
         html += '</div>';
       } else {
@@ -4297,23 +4488,23 @@ body { overflow-x: hidden; }
         // 元素，否则弱网 UI 测试读不到。用精简 head 兜底。
         html += '<div class="insight-head">'
           + '<span class="insight-title">解读总结</span>'
-          + '<span class="insight-badge insight-badge--' + r.level + '">' + esc(r.levelText) + '</span>'
+          + '<span class="insight-badge insight-badge--' + r.level + '">' + escapeHtml(r.levelText) + '</span>'
           + '<span class="insight-sub">' + subHtml + '</span>'
           + '</div>'
-          + '<div class="insight-lead">' + r.lead + '</div>';
+          + '<div class="insight-lead">' + escapeRich(r.lead) + '</div>';
       }
 
       // B 档：方法论声明默认折叠，标题写明内容；点开可读全文（口径不变）。
       if (r.methodNote) {
         html += '<details class="insight-method"><summary>指数口径与可信度说明</summary>'
-          + '<div class="insight-method-body">' + r.methodNote + '</div></details>';
+          + '<div class="insight-method-body">' + escapeRich(r.methodNote) + '</div></details>';
       }
 
       if (r.items.length) {
         html += '<ul class="insight-list">';
         for (const it of r.items) {
-          html += '<li><i class="insight-dot insight-dot--' + (it.tone || 'info') + '"></i><b>' + it.k + '</b>' + it.v
-            + (it.note ? '<span class="insight-note insight-note--' + (it.tone || 'info') + '"> · ' + it.note + '</span>' : '')
+          html += '<li><i class="insight-dot insight-dot--' + escapeHtml(it.tone || 'info') + '"></i><b>' + escapeHtml(it.k) + '</b>' + escapeHtml(it.v)
+            + (it.note ? '<span class="insight-note insight-note--' + escapeHtml(it.tone || 'info') + '"> · ' + escapeHtml(it.note) + '</span>' : '')
             + '</li>';
         }
         html += '</ul>';
@@ -4323,7 +4514,7 @@ body { overflow-x: hidden; }
         html += '<div class="insight-risks">';
         for (const rk of r.risks) {
           const flag = rk.tone === 'high' ? '⚠ 风险' : (rk.tone === 'mid' ? '△ 注意' : 'ℹ 提示');
-          html += '<div class="insight-risk insight-risk--' + rk.tone + '">' + flag + '：' + rk.text + '</div>';
+          html += '<div class="insight-risk insight-risk--' + escapeHtml(rk.tone) + '">' + flag + '：' + escapeHtml(rk.text) + '</div>';
         }
         html += '</div>';
       }
@@ -5149,7 +5340,18 @@ body { overflow-x: hidden; }
 
     function installZoomAsSelection(anyChart, getTimes) {
       if (!anyChart || typeof anyChart.on !== 'function') return;
+      // P-01：缩放事件在拖动滑块时可达 30~60 次/秒，每次 renderStats() 都要对
+      // 40+ 条 series 做 filter + slice().sort() 并重建整张统计表。这里做 trailing
+      // 防抖，只在用户停下 180ms 后重算一次。
+      let zoomTimer = null;
       anyChart.on('dataZoom', (evt) => {
+        if (zoomTimer != null) clearTimeout(zoomTimer);
+        zoomTimer = setTimeout(() => {
+          zoomTimer = null;
+          applyZoomSelection(evt);
+        }, 180);
+      });
+      function applyZoomSelection(evt) {
         const times = typeof getTimes === 'function' ? (getTimes() || []) : [];
         // evt may provide startValue/endValue or start/end
         let a = null;
@@ -5167,7 +5369,7 @@ body { overflow-x: hidden; }
         if (a == null || b == null) return;
         selection = { fromIdx: a, toIdx: b };
         renderStats();
-      });
+      }
     }
 
     function installMouseDownUpSelection(anyChart, getTimes) {
@@ -5327,6 +5529,11 @@ const pts = perf.map((it) => {
           }
         };
       });
+      // P-01：锚点必须在第一次渲染之前算好。否则长报告（点数 > MAX_RENDER_POINTS）
+      // 首屏会先按「无锚点」抽稀渲染一遍，等锚点从空集变成非空集又整体重绘一遍，
+      // 12 张图的全量 setOption 付了两次（单次约 900ms）。
+      // 这里先备好锚点，首绘即带上；applyTagBackgroundToCharts 之后只打 markArea。
+      prepareDecimateAnchors(pts);
       chartMgr.updateMany(pts);   // 一次性批量追加 + 每图只重绘一次（旧实现逐点 setOption 是 O(n²)）
       setText('val-syscpu', fmtN(mean(pts.map(p => p.cpu.sysCpu)), 1));
       setText('val-proccpu', fmtN(mean(pts.map(p => p.cpu.procCpu)), 1));
@@ -5417,6 +5624,11 @@ const pts = perf.map((it) => {
           _frameAppStartGapMs: (typeof px.frameAppStartGapMs === 'number' && !isNaN(px.frameAppStartGapMs)) ? px.frameAppStartGapMs : null,
         };
       });
+      // P-01：锚点必须在第一次渲染之前算好。否则长报告（点数 > MAX_RENDER_POINTS）
+      // 首屏会先按「无锚点」抽稀渲染一遍，等锚点从空集变成非空集又整体重绘一遍，
+      // 12 张图的全量 setOption 付了两次（单次约 900ms）。
+      // 这里先备好锚点，首绘即带上；applyTagBackgroundToCharts 之后只打 markArea。
+      prepareDecimateAnchors(pts);
       chartMgr.updateMany(pts);   // 一次性批量追加 + 每图只重绘一次（旧实现逐点 setOption 是 O(n²)）
       _pcFramePts = pts;          // 统计表的「帧延迟分解」附加行从这里取数
       setText('val-syscpu', fmtN(mean(pts.map(p => p.cpu.sysCpu)), 1));
@@ -5518,6 +5730,11 @@ const pts = perf.map((it) => {
           threadCount: it.threadCount ?? it.threads ?? null,
         };
       });
+      // P-01：锚点必须在第一次渲染之前算好。否则长报告（点数 > MAX_RENDER_POINTS）
+      // 首屏会先按「无锚点」抽稀渲染一遍，等锚点从空集变成非空集又整体重绘一遍，
+      // 12 张图的全量 setOption 付了两次（单次约 900ms）。
+      // 这里先备好锚点，首绘即带上；applyTagBackgroundToCharts 之后只打 markArea。
+      prepareDecimateAnchors(pts);
       chartMgr.updateMany(pts);   // 一次性批量追加 + 每图只重绘一次（旧实现逐点 setOption 是 O(n²)）
       setText('val-fps', fmtN(mean(fpsStatPts(pts).map(p => p.fps)), 0));
       setText('val-jank', fmtN(mean(fpsStatPts(pts).map(p => p.jank)), 2));
@@ -5563,6 +5780,11 @@ const pts = perf.map((it) => {
         if (!o.time) o.time = isNaN(o.timestamp) ? String(it.timestamp) : new Date(Math.trunc(o.timestamp)).toLocaleTimeString();
         return o;
       });
+      // P-01：锚点必须在第一次渲染之前算好。否则长报告（点数 > MAX_RENDER_POINTS）
+      // 首屏会先按「无锚点」抽稀渲染一遍，等锚点从空集变成非空集又整体重绘一遍，
+      // 12 张图的全量 setOption 付了两次（单次约 900ms）。
+      // 这里先备好锚点，首绘即带上；applyTagBackgroundToCharts 之后只打 markArea。
+      prepareDecimateAnchors(pts);
       chartMgr.updateMany(pts);   // 一次性批量追加 + 每图只重绘一次（旧实现逐点 setOption 是 O(n²)）
       setText('val-alu', fmtN(mean(pts.map(p => p['ALU Utilization'])), 1));
       setText('val-frag', fmtN(mean(pts.map(p => p['Fragment Occupancy'])), 1));
@@ -5877,10 +6099,9 @@ const pts = perf.map((it) => {
     return (v / 1024).toFixed(0) + ' KB';
   }
 
+  // C-03：转义统一走全文件唯一实现（补上原实现漏掉的单引号）
   function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
-    });
+    return window.__perfaraEscapeHtml(s);
   }
 
   function paramsText(prof) {

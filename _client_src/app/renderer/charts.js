@@ -205,11 +205,43 @@ const CHART_CONFIGS = {
   },
 };
 
+/**
+ * 页面卸载时释放图表资源（P-03）。
+ *
+ * 此前 destroy() 实现得挺完整，却**没有任何调用方** —— 客户端换平台用
+ * location.href 跳转（renderer.js / iphone.js / pc.js），旧页面的 echarts 实例、
+ * IntersectionObserver / ResizeObserver 与滚动监听会一直挂在 detached 节点上；
+ * 关闭窗口同理。等于第二轮的客户端生命周期改造是死代码。
+ *
+ * 这里统一接线：
+ *   - 换平台 / 关闭页面 → pagehide（persisted=false）
+ *   - 关窗口            → beforeunload
+ *   - 进 bfcache        → **不释放**（页面只是被冻结，回来还能继续用；
+ *                          与报告页 perf.html 的 pageshow/resume 语义对齐）
+ *
+ * destroy() 本身幂等，两个事件都触发也只会真正释放一次。
+ */
+function hookUnloadRelease(mgr) {
+  if (!mgr || typeof mgr.destroy !== 'function') return;
+  if (window.__perfaraChartsUnloadHooked) return;
+  window.__perfaraChartsUnloadHooked = true;
+  window.addEventListener('pagehide', (e) => {
+    if (e && e.persisted) return;
+    try { mgr.destroy(); } catch (err) { console.warn('[charts] pagehide 释放失败:', err); }
+  });
+  window.addEventListener('beforeunload', () => {
+    try { mgr.destroy(); } catch (err) { console.warn('[charts] beforeunload 释放失败:', err); }
+  });
+}
+
 class ChartManager {
   constructor() {
     this._charts = {};
     this._data   = {};
     this._ready  = false;
+    this._disposed = false;   // P-02：destroy 后不可再被 init 的异步任务「复活」
+    this._bootRaf = null;
+    this._bootTimer = null;
     this._tags = [];
     this._troughShots = [];
     this._onTroughShotClick = null;
@@ -229,10 +261,21 @@ class ChartManager {
     this._ro            = null;
     // 各页面的 main 脚本各建一个实例；trough-shots.js 通过 window.chartMgr 接线
     window.chartMgr = this;
+    // P-03：接上卸载释放（此前 destroy() 无调用方）
+    hookUnloadRelease(this);
   }
 
   init() {
-    const boot = () => requestAnimationFrame(() => setTimeout(() => this._doInit(), 120));
+    // P-02：保存 rAF / setTimeout 句柄，destroy() 可取消；否则「init 后 120ms
+    // 内关闭页面」会让旧实例在 detached 节点上重建 11 张图 + 全套监听。
+    const boot = () => {
+      if (this._disposed) return;
+      this._bootRaf = requestAnimationFrame(() => {
+        this._bootRaf = null;
+        if (this._disposed) return;
+        this._bootTimer = setTimeout(() => { this._bootTimer = null; this._doInit(); }, 120);
+      });
+    };
     // echarts 由页面内联脚本异步注入（见 *.html 的 window.echartsReady）：
     // 等它就绪再建图表，窗口与日志面板不必等 1MB 库解析完才显示。
     if (typeof window.echartsReady === 'function') {
@@ -243,6 +286,7 @@ class ChartManager {
   }
 
   _doInit() {
+    if (this._disposed) return;
     // 加载失败时静默降级：不建图表，其余 UI 照常（日志/按钮/上传都不依赖 echarts）
     if (typeof echarts === 'undefined') return;
     patchChartConfigsForPcPlatform();
@@ -289,6 +333,10 @@ class ChartManager {
       if (resizeTimer != null) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(resizeAll, 120);
     };
+    this._resizeTeardown = () => {
+      if (resizeTimer != null) { clearTimeout(resizeTimer); resizeTimer = null; }
+      window.removeEventListener('resize', scheduleResize);
+    };
     if (typeof ResizeObserver !== 'undefined') {
       this._ro = new ResizeObserver(scheduleResize);
       if (grid) this._ro.observe(grid);
@@ -316,9 +364,65 @@ class ChartManager {
     };
     const opts = { passive: true };
     // wheel / touchmove 会在图表 canvas 上冒泡到 window，能覆盖 11 张图的任意位置
-    window.addEventListener('wheel', onActivity, opts);
-    window.addEventListener('touchmove', onActivity, opts);
-    (grid || window).addEventListener('scroll', onActivity, opts);
+    const bindings = [
+      [window, 'wheel', onActivity],
+      [window, 'touchmove', onActivity],
+      [grid || window, 'scroll', onActivity],
+    ];
+    for (const [el, ev, fn] of bindings) el.addEventListener(ev, fn, opts);
+    // 记录绑定与 endTimer 句柄，destroy() 时逐个摘掉：旧实现只加不解，
+    // 重开采集页会叠加监听；endTimer 此前是闭包局部变量，destroy 无法取消。
+    this._scrollBindings = {
+      bindings, opts,
+      cancel: () => { if (endTimer != null) { clearTimeout(endTimer); endTimer = null; } },
+    };
+  }
+
+  /**
+   * 释放图表实例、观察器、定时器与事件监听。
+   *
+   * 采集页关闭时 Chromium 会回收整个渲染进程，但「停止采集 → 重新开始」与
+   * 页面内重建 ChartManager 的场景下，旧的 echarts 实例与监听会挂在 detached
+   * 节点上继续吃内存（11 张图 × 数千点）。
+   */
+  destroy() {
+    if (this._disposed) return;
+    // P-02/P-05：先置标志并取消 init 的异步引导，杜绝「销毁后重建」。
+    this._disposed = true;
+    if (this._bootRaf != null) { cancelAnimationFrame(this._bootRaf); this._bootRaf = null; }
+    if (this._bootTimer != null) { clearTimeout(this._bootTimer); this._bootTimer = null; }
+    // 清理链上的单步失败不能阻断后续步骤（否则会留下监听/定时器），
+    // 但也不能静默：真出问题时留一条 warn 便于定位。
+    const safe = (fn, what) => {
+      try { fn(); } catch (e) { console.warn('[charts] destroy ' + what + ' 失败:', e && e.message); }
+    };
+    safe(() => { if (typeof this._resizeTeardown === 'function') this._resizeTeardown(); }, 'resize');
+    this._resizeTeardown = null;
+    safe(() => { if (this._ro) this._ro.disconnect(); }, 'ResizeObserver');
+    safe(() => { if (this._io) this._io.disconnect(); }, 'IntersectionObserver');
+    this._ro = null;
+    this._io = null;
+    if (this._scrollBindings) {
+      const { bindings, opts, cancel } = this._scrollBindings;
+      safe(() => { if (typeof cancel === 'function') cancel(); }, 'scroll endTimer');
+      for (const [el, ev, fn] of bindings) safe(() => el.removeEventListener(ev, fn, opts), 'scroll');
+      this._scrollBindings = null;
+    }
+    if (this._flushTimer != null) { clearTimeout(this._flushTimer); this._flushTimer = null; }
+    for (const name of Object.keys(this._charts)) {
+      safe(() => this._charts[name].dispose(), 'dispose ' + name);
+      delete this._charts[name];
+    }
+    this._data = {};
+    this._visible.clear();
+    this._dirty.clear();
+    this._elToName.clear();
+    // P-05：释放 trough 截图与点击回调引用，避免闭环持有被销毁实例
+    this._tags = [];
+    this._troughShots = [];
+    this._onTroughShotClick = null;
+    this._ready = false;
+    if (window.chartMgr === this) window.chartMgr = null;
   }
 
   /** 只跟踪视口内的图表；老 webview 无 IntersectionObserver 时退回「全部可见」 */

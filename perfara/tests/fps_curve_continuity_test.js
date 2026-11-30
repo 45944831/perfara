@@ -33,18 +33,8 @@ function check(name, cond, extra) {
 console.log('\n===== FPS 曲线连续性（展示层） =====\n');
 
 // 从真实源码里截取 fpsPlotValue 函数体并求值（不执行整个浏览器脚本）
-function extractFn(source, name) {
-  const start = source.indexOf('function ' + name + '(');
-  if (start < 0) return null;
-  // 用大括号配平找函数结尾
-  let i = source.indexOf('{', start), depth = 0, end = -1;
-  for (; i < source.length; i++) {
-    if (source[i] === '{') depth += 1;
-    else if (source[i] === '}') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
-  }
-  if (end < 0) return null;
-  return source.slice(start, end);
-}
+// 共享抽取工具：自动带上被调用到的其它顶层函数；找不到时返回 null
+const { tryExtractFn: extractFn } = require('./_lib/extract-fn.js');
 
 const fnSrc = extractFn(src, 'fpsPlotValue');
 check('源码中存在 fpsPlotValue 函数', !!fnSrc);

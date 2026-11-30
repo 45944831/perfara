@@ -290,9 +290,12 @@ check('deviceTargetHz 回退到 loading.target 前校验 targetSource',
   /targetSource === 'device-peak-refresh-rate'/.test(dth));
 check('deviceTargetHz 来源不可信时返回 null（交给本地吸附，不冒充设备值）',
   /return null;/.test(dth));
-check('评分区目标帧率走 deviceTargetHz + 11 档表（不再恒用旧表）',
-  /let fpsTarget = deviceTargetHz\(\);/.test(perfHtml)
-  && /for \(const c of REFRESH_RATES_SHARED\) \{ if \(c >= fpsP95 \* 0\.97\)/.test(perfHtml));
+const stb = fnBody(perfHtml, 'snapFpsTarget');
+check('snapFpsTarget 吸附带 1.10 上界（200Hz 不被抬到 240）',
+  /c >= p95 \* 0\.97 && c <= p95 \* 1\.10/.test(stb), stb.slice(0, 80));
+check('评分区目标帧率与 KPI 卡同口径（deviceTargetHz 优先，回退 snapFpsTarget）',
+  /const fpsTarget = deviceTargetHz\(\) \|\| snapFpsTarget\(fpsP95\);/.test(perfHtml),
+  '评分区不得再自带第二份吸附循环');
 
 // ─── ⑩ S-01 行为：吸附不再把真实帧率抬到上一档 ──────────────────────────────
 console.log('\n-- ⑩ S-01：snapFpsTarget 吸附行为 --');

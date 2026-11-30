@@ -21,7 +21,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PERFARA = os.path.abspath(os.path.join(HERE, "..", ".."))
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8152
+PORT = int(os.environ.get("PERFARA_TEST_PORT") or (sys.argv[1] if len(sys.argv) > 1 else 8152))
 BASE = f"http://127.0.0.1:{PORT}"
 
 SERVER = None

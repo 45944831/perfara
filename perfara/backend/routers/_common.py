@@ -77,13 +77,12 @@ MAX_UID_LEN = 128
 
 
 # ── 共享纯函数（原 app.py，逐字迁移）────────────────────────────────────────
-def _guard_upload_request(request: Request, content_type: str) -> None:
-    """挡跨站写入与不合规 content-type。
+def guard_cross_site(request: Request) -> None:
+    """挡跨站写入：带 Origin 的请求必须同源或在 CORS 白名单内。
 
-    /api/upload 无需登录，任何网页都能向 127.0.0.1 发「简单请求」往库里写垃圾数据。
-    带 Origin 的请求必须与 Host 同源，或在 WEBPERF_CORS_ORIGINS 白名单内；不带
-    Origin 的是脚本/采集端，放行。content-type 只收 JSON 与 multipart ——
-    text/plain 不触发预检，正是这类投毒的入口。
+    S-02：所有写接口（upload / admin/reparse / …）都该先过这一层。简单请求
+    （如表单 POST）不触发 CORS 预检，浏览器照发，CORS 只防读不防写。
+    不带 Origin 的脚本/采集端放行。
     """
     origin = (request.headers.get("origin") or "").strip()
     if origin and origin not in _cors_allow_origins():
@@ -92,8 +91,19 @@ def _guard_upload_request(request: Request, content_type: str) -> None:
             raise HTTPException(
                 status_code=403,
                 detail={"code": "cross_site_denied",
-                        "message": "cross-site upload is not allowed"},
+                        "message": "cross-site write is not allowed"},
             )
+
+
+def _guard_upload_request(request: Request, content_type: str) -> None:
+    """挡跨站写入与不合规 content-type。
+
+    /api/upload 无需登录，任何网页都能向 127.0.0.1 发「简单请求」往库里写垃圾数据。
+    带 Origin 的请求必须与 Host 同源，或在 WEBPERF_CORS_ORIGINS 白名单内；不带
+    Origin 的是脚本/采集端，放行。content-type 只收 JSON 与 multipart ——
+    text/plain 不触发预检，正是这类投毒的入口。
+    """
+    guard_cross_site(request)
     ctype = content_type.split(";", 1)[0].strip().lower()
     if ctype not in _UPLOAD_CONTENT_TYPES:
         raise HTTPException(
@@ -123,6 +133,38 @@ async def _read_body_limited(request: Request) -> bytes:
             raise _payload_too_large()
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+def _meter_request_body(request: Request) -> None:
+    """给请求体套一层字节计量（S-03）：解析之前就把超限请求掐断。
+
+    multipart 分支此前是「先 ``await request.form()`` 解析完，再判体积」：
+    Starlette 1.9 的 ``MultiPartParser`` 对文件部分用 ``SpooledTemporaryFile(max_size=1MB)``，
+    超出 1MB 的部分落临时文件，**磁盘侧没有任何上限**（``max_part_size`` 只约束非文件字段）。
+    于是无 Content-Length 的 chunked multipart 请求会先把整个 body spool 到磁盘，
+    之后才被「文件部分 > MAX_UPLOAD_BYTES」那条检查拒掉 —— 内存有 1MB 阈值保护，
+    磁盘却可被打满。
+
+    这里在解析前把 ``request._receive`` 换成带计量的版本（Starlette 1.9 的
+    ``Request.stream()`` 直接从 ``_receive`` 取数据，没有可替换的 ``_stream``）：
+    解析器每取一段就累加，超限立刻抛 413，中断解析 → 临时文件随解析器的
+    finally 一并关闭，磁盘与内存都不会被撑大。
+    """
+    original = getattr(request, "_receive", None)
+    if original is None:
+        return
+    total = 0
+
+    async def metered_receive():
+        nonlocal total
+        message = await original()
+        if message.get("type") == "http.request":
+            total += len(message.get("body", b"") or b"")
+            if total > MAX_UPLOAD_BYTES:
+                raise _payload_too_large()
+        return message
+
+    request._receive = metered_receive
 
 
 def _demo_snapshot_id_list(db: Session) -> List[int]:
@@ -156,7 +198,7 @@ def _match_uid_to_testrun_sql(uid: str):
 
 
 def _filter_test_runs_by_uid(query, db: Session, uid: str):
-    """wonderxu 全量；perfara123 仅 perfara_demo_snapshot 内 test_run（演示只读，非万能）；其余 owner_uid 或 para1 兜底。"""
+    """配置的超管 UID（PERFARA_SUPER_UID，大小写不敏感）全量；perfara123 仅 perfara_demo_snapshot 内 test_run（演示只读，非万能）；其余 owner_uid 或 para1 兜底。"""
     if is_super_uid(uid):
         return query
     if is_demo_perfara_uid(uid):

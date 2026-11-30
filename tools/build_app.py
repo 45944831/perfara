@@ -178,26 +178,36 @@ def sync_pc_bytecode():
 
     pyc 在 asar 之外（collector/resources/ios-tools/.../Scripts/），所以这一步
     不影响 asar 内容，只是保证「源码 → 运行期字节码」不会漂移。
-    重编失败不中断打包：pc-collector.js 仍会按 mtime 回退到 .py 并提示。
+    2026-11-26：内置解释器与系统解释器 magic 错配曾让修复静默不生效，
+    因此重编失败改为中断构建，不再靠运行期回退兜底。
     """
     try:
         import compile_pc_collector as cpc
         rc = cpc.main()
         if rc != 0:
-            print('[warn] PC 采集脚本重编失败，运行期将按 mtime 回退到 .py')
-    except Exception as e:  # 缺源文件 / 无写权限都只告警
-        print(f'[warn] PC 采集脚本重编跳过：{e}')
+            raise SystemExit('PC 采集脚本重编失败（rc=%s），请检查解释器版本与 magic' % rc)
+    except SystemExit:
+        raise
+    except Exception as e:  # 缺源文件 / 无写权限
+        raise SystemExit('PC 采集脚本重编跳过：%s' % e)
 
 
 def main():
+    # 前置依赖：干净 clone 后 node_modules 不存在，echarts 会静默从报告里消失。
+    echarts = os.path.join(SRC, 'node_modules', 'echarts', 'dist', 'echarts.min.js')
+    if not os.path.isfile(echarts):
+        raise SystemExit('缺少 %s；请先在 _client_src/app 执行 npm ci' % echarts)
     args = sys.argv[1:]
     dry = '--dry-run' in args
+    # CI 用 --no-pyc 从源码构建一份临时 asar 做一致性校验：内置 python 的
+    # Scripts 目录不入 git，CI 里无法重编 .pyc；pyc 在 asar 之外，不影响校验。
+    no_pyc = '--no-pyc' in args
     out = None
     if '--out' in args:
         out = args[args.index('--out') + 1]
 
     # 统一重编放在 collect() 之前：pyc 不在源码树内，但必须与本次源码同步
-    if not dry:
+    if not dry and not no_pyc:
         sync_pc_bytecode()
 
     kept, dropped = collect()
@@ -239,6 +249,14 @@ def main():
         if os.path.exists(os.path.dirname(t)):
             shutil.copyfile(dest, t)
             print(f'已部署 -> {t}')
+
+    # 构建后立即自检：源码与 asar 漂移（漏重打）必须当场暴露，不能等到发版后才发现。
+    import subprocess
+    guard = os.path.join(ROOT, 'tools', 'check_asar_sync.py')
+    if os.path.isfile(guard):
+        rc = subprocess.call([sys.executable, guard])
+        if rc:
+            raise SystemExit('asar 一致性守卫失败，请检查上面的 diff 列表')
 
 
 if __name__ == '__main__':

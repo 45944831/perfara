@@ -11,6 +11,8 @@
 
 如需团队共享，同一套看板可直接部署到内网服务器（见下文「私有化部署」），无需改动代码。
 
+> **平台边界**：采集客户端（adb 设备管理、弱网引擎、PC 采集、系统代理改写、进程清理）**仅支持 Windows**；服务端 `serve.py` 与看板可运行在 Linux / macOS。不要按「跨平台」预期改造采集端——adb 端口归属判定、Win32 进程枚举、注册表代理都依赖 Windows 原语，改成跨平台属于重新设计而非移植。
+
 ### 本机看板（无需联网）
 
 便携版启动后自动打开 **`http://127.0.0.1:8000/`**，列表、详情、趋势、对比全部在本机渲染，数据存于本地 SQLite。
@@ -108,6 +110,10 @@ python3 serve.py
 | `WEBPERF_HOST` | 监听地址，默认 `127.0.0.1`（服务无鉴权，仅本机；局域网需显式设为 `0.0.0.0`） |
 | `WEBPERF_PORT` | 监听端口，默认 `8000` |
 | `WEB_PERF_DB` | SQLite 数据库文件绝对路径；未设置时默认为 `<项目根>/data/webperf.db` |
+| `PERFARA_SUPER_UID` | 可选超管 UID，**默认不启用**；uid 由调用方自报且服务无鉴权，开启后该 UID 可读改删全部用户数据，仅限可信测试夹具使用 |
+
+> 安全边界：服务本身无鉴权，`uid` 由调用方自报。即使只听本机，本机任意进程也能切换 uid；
+> 如需开 LAN（`WEBPERF_HOST=0.0.0.0`），请放在可信网络内，并确保不要设置 `PERFARA_SUPER_UID`。
 
 浏览器访问 `http://<主机>:<端口>/`；API 为同源 `/api/*`。更完整的接口与上传格式见仓库内 **`README.md`**。
 
@@ -244,6 +250,10 @@ python3 serve.py
 | `WEBPERF_HOST` | Bind address (default `127.0.0.1`; the server has no auth, use `0.0.0.0` only for trusted LANs) |
 | `WEBPERF_PORT` | Port (default `8000`) |
 | `WEB_PERF_DB` | Absolute path to SQLite file; default `<repo>/data/webperf.db` |
+| `PERFARA_SUPER_UID` | Optional super UID, **disabled by default**. The server has no auth and `uid` is self-reported; enabling it grants read/write/delete access to all users' data. Trusted test fixtures only. |
+
+Security note: `uid` is self-reported. Even on loopback, any local process can switch identities.
+For LAN use (`WEBPERF_HOST=0.0.0.0`), keep it on a trusted network and leave `PERFARA_SUPER_UID` unset.
 
 Open `http://<host>:<port>/`; APIs are same-origin under `/api/*`. See **`README.md`** in the repository for full API and upload schema.
 

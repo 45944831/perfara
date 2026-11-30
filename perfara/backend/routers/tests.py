@@ -4,6 +4,7 @@
 必须先于 /api/tests/{test_id} 注册，否则会被参数路由吞掉。
 """
 from fastapi import APIRouter
+from ..redaction import redact_public_detail
 from ._common import (
     HTTPException, Depends, Query, Path, Optional, List, Response,
     json, logging, datetime, timedelta,
@@ -285,10 +286,11 @@ def get_test_detail_public(
         .all()
     )
     out = TestRunDetailOut.from_orm_and_blobs(test, blobs)
-    # 公开链接不该带出身份信息；历史字段一律置空（test_raw 是分享报告所需的数据本体）。
-    out.test.owner_uid = None
-    out.test.para1 = None
-    out.test.para2 = None
+    # 公开链接不该带出身份信息：历史字段一律置空（test_raw 是分享报告所需的数据本体）。
+    # S-02：此前只清了 owner_uid/para1/para2，device 型号、真实包名、应用名
+    # 原样返回 —— 公开链接是拿到 token 就能读的，等于对外泄露设备身份。
+    # 现在统一走 redaction.py（与客户端分享包同一套口径）。
+    redact_public_detail(out)
     return out
 
 

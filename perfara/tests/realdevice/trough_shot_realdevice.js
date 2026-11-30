@@ -21,7 +21,7 @@ const PROJ = path.resolve(__dirname, '..', '..', '..');
 const APP_EXE = path.join(PROJ, 'perfara', 'collector', 'Perfara.exe');
 const REPORTS = path.join(PROJ, 'perfara', 'collector', 'resources', 'reports');
 const SHOTS = path.join(REPORTS, 'shots');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 
 const DEVICE = process.argv[2] || '';
 const PKG = process.argv[3] || 'com.android.chrome';
@@ -333,7 +333,9 @@ function frame(){
   }
   check('报告 FPS 曲线出现截图标记', marks.n >= 1, marks);
   check('报告曲线标记张数与 data.shots 一致', !!data && marks.n === data.shots.length, { marks: marks.n, shots: data && data.shots.length });
-  check('报告曲线标记用小图', /thumb_trough_\d{6}_\d{2}\.jpg$/.test(marks.sym), marks.sym);
+  // 2026-11-20 起报告页曲线标记改为橙色序号 circle：36×80 缩略图会盖住曲线本身。
+  // 缩略图仍在下方画廊使用，曲线标记只做定位，不再承载图片。
+  check('报告曲线标记为序号圆点（非缩略图）', marks.sym === 'circle', marks.sym);
 
   if (marks.n >= 1) {
     await rp.locator('.chart-wrap[data-metric="fps"]').scrollIntoViewIfNeeded();
@@ -345,16 +347,20 @@ function frame(){
       const p = inst.convertToPixel({ seriesIndex: 0 }, d0.coord);
       if (!p) return null;
       const r = el.getBoundingClientRect();
-      return { x: r.left + p[0], y: r.top + p[1] - 46 };
+      // 11-20 起标记圆心上移 12px（symbolOffset），点击目标是序号圆点本身
+      return { x: r.left + p[0], y: r.top + p[1] - 12 };
     });
     check('曲线标记可换算为屏幕坐标', !!hit, hit);
-    if (hit) {
-      await rp.mouse.click(hit.x, hit.y);
-      await rp.waitForTimeout(200);
-      check('报告内点击曲线标记可全屏预览', await rp.evaluate(() => !!document.querySelector('.trough-gal-overlay')));
-      await rp.mouse.click(5, 5); // 点遮罩关闭，避免挡住后面的画廊点击
-      await rp.waitForTimeout(150);
-    }
+    check('曲线标记为可定位的序号圆点（非缩略图，不承载点击）', !!hit && marks.sym === 'circle', { hit, sym: marks.sym });
+  }
+
+  // 全屏预览入口在下方画廊卡片（曲线标记只做定位，不打开大图）
+  if (gallery.has && gallery.cards >= 1) {
+    await rp.locator('#trough-gallery .trough-gal-card').first().click();
+    await rp.waitForTimeout(200);
+    check('报告内点击画廊卡片可全屏预览', await rp.evaluate(() => !!document.querySelector('.trough-gal-overlay')));
+    await rp.mouse.click(5, 5); // 点遮罩关闭，避免挡住后续断言
+    await rp.waitForTimeout(150);
   }
 
   // 截图不是纯色（真机画面必须有内容）

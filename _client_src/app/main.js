@@ -39,6 +39,27 @@ const { fetchLatestRelease, sanitizeReleaseUrl } = require('./src/update-check')
 const { DEFAULT_APP_NAME, formatWindowTitle } = require('./src/window-title');
 const foregroundApp = require('./src/foreground-app');
 const TraceCapture = require('./src/trace-capture');
+const { installIpcGuard } = require('./src/ipc-guard');
+const { installNavGuard } = require('./src/nav-guard');
+const {
+  REDACTED_PACKAGE,
+  platformLabel,
+  redactSharedPayload,
+  collectDeviceSecrets,
+  buildRedactedCompareMeta,
+  compareNameDevicePart,
+} = require('./src/redaction');
+
+// ─── IPC 来源校验 ────────────────────────────────────────────────────────────
+// 必须在下面任何 ipcMain.handle(...) 之前安装。S-01：报告目录里的 history/*.js
+// 是运行时生成、用户可写的，不能整目录放行——否则被注入的 index.js 可借
+// library.html 的 preload 调 deleteReports / openReportXlsx。这里对报告目录
+// 只放行两个确切 HTML；主进程目录（asar 内、只读）仍按目录放行。
+installIpcGuard(ipcMain, () => [
+  __dirname,
+  path.join(getBundledReportsDir(), 'perf.html'),
+  path.join(getBundledReportsDir(), 'library.html'),
+]);
 
 // ─── 2.1 Perfetto / simpleperf 旁路取证 ──────────────────────────────────────
 // 默认完全关闭。开启后只在「手动触发」或「低谷截图命中」时抓一段 10s 级 trace，
@@ -431,6 +452,20 @@ function createWindow() {
     applyWindowTitle();
   });
 
+  // S-01：导航限制。此前全仓没有任何 will-navigate / setWindowOpenHandler，
+  // 只有 ipc-guard.js 的注释声称「与导航限制互补」——注释与实现不符。
+  // 现在补齐：主窗口只允许在应用自己的 file:// 页面间跳转，
+  // window.open / target=_blank 一律拒绝派生窗口，<webview> 禁止挂载。
+  // 必须在 loadFile 之前安装（否则首屏加载完成后仍可被导航走）。
+  try {
+    installNavGuard(mainWindow.webContents, () => [
+      __dirname,
+      getBundledReportsDir(),
+    ]);
+  } catch (e) {
+    console.warn('[nav] 安装导航限制失败：', e && e.message ? e.message : e);
+  }
+
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
   // Flush any queued startup logs after renderer is ready.
@@ -632,8 +667,10 @@ ipcMain.handle('get-ios-device-info', async (_e, udid) => {
 });
 
 ipcMain.handle('connect-wifi', async (_event, ipPort) => {
+  const bad = require('./src/wifi-target').invalidWifiTarget(ipPort);
+  if (bad) throw new Error(bad);
   const ADB = require('./src/adb');
-  return await ADB.connectWifi(ipPort);
+  return await ADB.connectWifi(String(ipPort).trim());
 });
 
 ipcMain.handle('auto-connect-wifi', async (_event, deviceId) => {
@@ -642,8 +679,10 @@ ipcMain.handle('auto-connect-wifi', async (_event, deviceId) => {
 });
 
 ipcMain.handle('disconnect-wifi', async (_event, ipPort) => {
+  const bad = require('./src/wifi-target').invalidWifiTarget(ipPort);
+  if (bad) throw new Error(bad);
   const ADB = require('./src/adb');
-  return await ADB.disconnectWifi(ipPort);
+  return await ADB.disconnectWifi(String(ipPort).trim());
 });
 
 // 应用名来自 APK 里的资源（adb 没有取 label 的接口），单包要读一次清单/资源表。
@@ -2004,15 +2043,28 @@ function safeReportId(id) {
   return String(id == null ? '' : id).replace(/[^A-Za-z0-9_\-]/g, '');
 }
 
-function readHistoryIndex() {
+/**
+ * 读报告库索引。
+ *
+ * 返回 { items, exists } 而不是裸数组：报告库页面要区分两种「空」——
+ *   exists=false → 归档目录里连 index.json 都没有（首次运行）→ 提示「还没有归档的报告」；
+ *   exists=true 且 items=[] → 索引文件在但没有记录 → 提示「索引文件存在但没有任何记录」。
+ * 两者都返回 [] 时页面无法分辨，就会把首次运行的用户误导去排查不存在的索引文件。
+ */
+function readHistoryIndexWithMeta() {
   const p = path.join(getHistoryDir(), 'index.json');
-  if (!fs.existsSync(p)) return [];
+  if (!fs.existsSync(p)) return { items: [], exists: false };
   try {
     const arr = JSON.parse(fs.readFileSync(p, 'utf8'));
-    return Array.isArray(arr) ? arr : [];
+    return { items: Array.isArray(arr) ? arr : [], exists: true };
   } catch (_) {
-    return [];
+    // 索引损坏：文件在但读不出内容，视为「有索引但无记录」，页面据此给可行动的提示
+    return { items: [], exists: true };
   }
+}
+
+function readHistoryIndex() {
+  return readHistoryIndexWithMeta().items;
 }
 
 /** 同时写 index.json 与 index.js（后者供 file:// 页面用 <script> 直接读） */
@@ -2050,6 +2102,16 @@ function openLibraryWindow() {
     },
   });
   try { libraryWin.setMenuBarVisibility(false); } catch (_) {}
+  // S-01：报告库窗口同样装导航限制（报告目录在白名单内，
+  // 但页面里的 <a> / location.href 不得跳到目录外）。
+  try {
+    installNavGuard(libraryWin.webContents, () => [
+      getBundledReportsDir(),
+      __dirname,
+    ]);
+  } catch (e) {
+    console.warn('[nav] 报告库窗口导航限制安装失败：', e && e.message ? e.message : e);
+  }
   libraryWin.loadFile(full);
   libraryWin.on('closed', () => { libraryWin = null; });
   return { ok: true, path: full };
@@ -2058,6 +2120,9 @@ function openLibraryWindow() {
 ipcMain.handle('library-open', async () => openLibraryWindow());
 
 ipcMain.handle('library-history-dir', async () => getHistoryDir());
+
+/** S-01：报告库经 IPC 读索引 JSON，不再 <script> 执行用户可写的 history/index.js */
+ipcMain.handle('library-history-index', async () => readHistoryIndexWithMeta());
 
 /** 删除指定报告：<id>.js / <id>.json / <id>.xlsx + 索引条目 */
 ipcMain.handle('library-delete-reports', async (_e, ids) => {
@@ -2233,23 +2298,20 @@ function inlineEcharts(html, ecPath) {
 }
 
 /**
- * 分享包脱敏：单文件 HTML 会被转发给同事或外部，设备唯一标识不能跟着走。
- * 只脱 deviceId / udid，不动机型与应用——否则报告失去「什么机器上测的」这个关键上下文。
- * 浅拷贝：perf 数组可能上万点，深拷贝既慢又没必要（只替换 device 这一层）。
+ * 分享包脱敏（S-02）：单文件 HTML 会被转发给同事或外部。
+ *
+ * 口径（与后端 perfara/backend/redaction.py 一致，tools/check_redaction_sync.py 守卫）：
+ *   device.deviceId / udid → 已脱敏
+ *   device.brand / model / name → 平台级标签（Android 设备 / iOS 设备 / PC 设备）
+ *   device.bundleId → com.example.app
+ *   device.appName  → 示例应用
+ *
+ * 实现见 src/redaction.js（原先这里是本文件内的一份，只脱 deviceId/udid，
+ * 品牌、型号、真实包名、应用名全部保留，且与对比包 / 内联 Excel / 公开链接
+ * 四处口径不一致）。
  */
-function redactSharedPayload(payload) {
-  if (!payload || typeof payload !== 'object') return payload;
-  const out = Object.assign({}, payload);
-  if (payload.device && typeof payload.device === 'object') {
-    const d = Object.assign({}, payload.device);
-    if (d.deviceId) d.deviceId = '已脱敏';
-    if (d.udid) d.udid = '已脱敏';
-    out.device = d;
-  }
-  return out;
-}
 
-function buildSharedReportHtml(id) {
+async function buildSharedReportHtml(id) {
   const payload = readReportPayload(id);
   if (!payload) return { ok: false, reason: '未找到该报告的数据文件' };
   const dir = getBundledReportsDir();
@@ -2270,8 +2332,19 @@ function buildSharedReportHtml(id) {
     const tagStart = html.indexOf('<script>', mi);
     const tagEnd = tagStart >= 0 ? html.indexOf('</script>', tagStart) : -1;
     if (tagStart >= 0 && tagEnd > tagStart) {
-      // 转义 </ 避免提前闭合 script；序列化前先脱敏设备唯一标识
-      const json = JSON.stringify(redactSharedPayload(payload)).replace(/<\//g, '<\\/');
+      // 转义 </ 避免提前闭合 script；序列化前先脱敏设备唯一标识。
+      // S-02 残留补齐：redactSharedPayload 只脱 device 层，tag（子场景名）、
+      // shots（低谷截图标注）等自由文本字段仍可能混入真机型号 / 真实包名。
+      // 与内联 Excel（redactSheetValues + collectDeviceSecrets）同口径，
+      // 对序列化后的整段 JSON 做一次文本级兜底替换，确保 HTML 与 Excel 真正一致。
+      const redacted = redactSharedPayload(payload);
+      const secrets = collectDeviceSecrets(payload.device);
+      let dataText = JSON.stringify(redacted);
+      for (const s of secrets) {
+        if (!s || !s.from) continue;
+        if (dataText.includes(s.from)) dataText = dataText.split(s.from).join(s.to);
+      }
+      const json = dataText.replace(/<\//g, '<\\/');
       html = html.slice(0, tagStart)
         + '<script>\nvar data = ' + json + ';\n</' + 'script>\n'
         + html.slice(tagEnd + '</script>'.length);
@@ -2283,22 +2356,32 @@ function buildSharedReportHtml(id) {
   //    由报告页的「↓ Excel」按钮触发下载（文件名沿用归档 id，便于与 .js 对应）。
   //    超长采集的数据表可能几十 MB，base64 再涨 1/3：超过上限就不内联，
   //    宁可少一个下载入口，也不生成一个打不开的巨型 HTML。
+  //    S-02：归档的 xlsx 是**本地版**（含真机型号 / 真实包名），不能直接内联出去。
+  //    这里用脱敏后的 payload 现场重建一份，结构与本地版一致，
+  //    从而让「分享包里的 HTML」与「分享包里的 Excel」是同一套脱敏口径。
   const XLSX_INLINE_MAX = 12 * 1024 * 1024;
   let xlsxBytes = 0;
   try {
     const xlsxPath = path.join(getHistoryDir(), id + '.xlsx');
     if (fs.existsSync(xlsxPath)) {
-      const buf = fs.readFileSync(xlsxPath);
-      if (buf.length > XLSX_INLINE_MAX) {
-        console.warn('[reports/shared] Excel 过大，跳过内联：' + buf.length + ' 字节（上限 '
+      const archivedBytes = fs.statSync(xlsxPath).size;
+      if (archivedBytes > XLSX_INLINE_MAX) {
+        console.warn('[reports/shared] Excel 过大，跳过内联：' + archivedBytes + ' 字节（上限 '
           + XLSX_INLINE_MAX + '）');
       } else {
-        xlsxBytes = buf.length;
-        const inject = '<script>\nwindow.__PERFARA_XLSX__ = '
-          + JSON.stringify({ name: 'Perfara数据_' + id + '.xlsx', b64: buf.toString('base64') })
-          + ';\n</' + 'script>\n';
-        const headEnd = html.indexOf('</head>');
-        if (headEnd >= 0) html = html.slice(0, headEnd) + inject + html.slice(headEnd);
+        const redacted = redactSharedPayload(payload);
+        const buf = await RunXlsx.buildRedactedXlsxAsync(redacted, payload.device);
+        if (buf.length > XLSX_INLINE_MAX) {
+          console.warn('[reports/shared] 脱敏后 Excel 过大，跳过内联：' + buf.length + ' 字节（上限 '
+            + XLSX_INLINE_MAX + '）');
+        } else {
+          xlsxBytes = buf.length;
+          const inject = '<script>\nwindow.__PERFARA_XLSX__ = '
+            + JSON.stringify({ name: 'Perfara数据_' + id + '.xlsx', b64: buf.toString('base64') })
+            + ';\n</' + 'script>\n';
+          const headEnd = html.indexOf('</head>');
+          if (headEnd >= 0) html = html.slice(0, headEnd) + inject + html.slice(headEnd);
+        }
       }
     }
   } catch (e) {
@@ -2312,7 +2395,8 @@ function buildSharedReportHtml(id) {
 
 function suggestSharedName(payload, id) {
   const d = (payload && payload.device) || {};
-  const dev = String(d.name || d.model || '').replace(/[\\/:*?"<>|]/g, '').trim();
+  // S-02：文件名会跟着文件一起转发，不能带真机型号；统一用平台级标签。
+  const dev = platformLabel(d.category || d.platform);
   const stamp = String(id || '').replace(/[\\/:*?"<>|]/g, '');
   return `Perfara报告_${dev ? dev + '_' : ''}${stamp}.html`;
 }
@@ -2320,7 +2404,7 @@ function suggestSharedName(payload, id) {
 ipcMain.handle('library-export-shared-report', async (_e, id) => {
   const safe = safeReportId(id);
   if (!safe) return { ok: false, reason: '报告 id 无效' };
-  const built = buildSharedReportHtml(safe);
+  const built = await buildSharedReportHtml(safe);
   if (!built.ok) return built;
 
   const win = BrowserWindow.getFocusedWindow() || null;
@@ -2373,28 +2457,9 @@ function _inlineJson(v) {
 function buildCompareMeta(reps) {
   const escape = (s) => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const platLabel = (p) => {
-    const v = String(p || '').toLowerCase();
-    return v === 'android' ? 'Android' : v === 'ios' ? 'iOS' : v === 'pc' ? 'PC' : (p || '—');
-  };
-  // 包名取最后一段，机型/时间已经足够区分，这里只为可读性
-  const shortPkg = (a) => {
-    const s = String(a || '');
-    const seg = s.split('.');
-    return seg.length > 1 ? seg[seg.length - 1] : s;
-  };
-  const devs = Array.from(new Set(reps.map(r => r.deviceName || '未知设备')));
-  const apps = Array.from(new Set(reps.map(r => shortPkg(r.app)).filter(Boolean)));
-  const title = devs.length === 1
-    ? `Perfara 对比报告 · ${devs[0]}`
-    : `Perfara 对比报告 · ${devs.slice(0, 2).join(' vs ')}${devs.length > 2 ? ' 等' : ''}`;
-  const sub = reps.map((r, i) =>
-    `${i + 1}. ${escape(platLabel(r.platform))} · ${escape(r.deviceName || '未知设备')}` +
-    ` · ${escape(r.createdAtLocal || r.createdAt || r.id)}` +
-    (r.app ? ` · ${escape(shortPkg(r.app))}` : '') +
-    (r.samples ? ` · ${r.samples} 个采样` : '')
-  ).join('<br>');
-  return { title: escape(title), sub, appLine: apps.join('、') };
+  // S-02：对比包是转发给第三方的产物 —— 标题/副标题里的机型与真实包名末段
+  // 都要脱敏（统一降到平台级标签 / com.example.app）。
+  return buildRedactedCompareMeta(reps, escape);
 }
 
 /** 导出对比报告时注入页面尾部、负责「直接跳到对比视图」的引导脚本 */
@@ -2469,11 +2534,19 @@ function buildSharedCompareHtml(ids) {
   html = ec.html;
 
   // 2) 用参与对比的这几条索引替换外部的 history/index.js
-  //    索引条目里也带 deviceId，和 payload 一起脱敏，否则对比包仍能读出设备唯一标识
+  //    索引条目里带 deviceId / deviceName / app —— 与 payload 一起脱敏，
+  //    否则对比包仍能读出设备唯一标识与真机型号。
   const meta = buildCompareMeta(reps);
-  const safeReps = reps.map(r => (r.deviceId ? Object.assign({}, r, { deviceId: '已脱敏' }) : r));
-  const IDX_RE = /<script src="history\/index\.js"[^>]*>\s*<\/script>/;
-  if (!IDX_RE.test(html)) return { ok: false, reason: '报告库模板缺少索引加载标记，无法生成对比报告' };
+  const safeReps = reps.map((r) => Object.assign({}, r, {
+    deviceId: r.deviceId ? '已脱敏' : r.deviceId,
+    deviceName: platformLabel(r.platform),
+    app: r.app ? REDACTED_PACKAGE : r.app,
+  }));
+  // 模板里这段是「无 historyIndex 能力时才加载 index.js」的条件回退块，
+  // 导出对比包时整段换成内联 var reportIndex，避免打包文件去读不存在的
+  // history/index.js（也顺带不执行任何外部脚本）。
+  const IDX_RE = /<!-- REPORT_INDEX_FALLBACK[\s\S]*?<\/script>/;
+  if (!IDX_RE.test(html)) return { ok: false, reason: '报告库模板缺少索引加载标记（REPORT_INDEX_FALLBACK），无法生成对比报告' };
   html = html.replace(IDX_RE, () => '<script>\nvar reportIndex = ' + _inlineJson(safeReps) + ';\n</script>');
 
   // 3) 页面尾部注入「数据 + 引导脚本」，打开即直接进入对比视图
@@ -2493,13 +2566,12 @@ function buildSharedCompareHtml(ids) {
 }
 
 function suggestCompareName(reps) {
-  const clean = (s) => String(s == null ? '' : s).replace(/[\\/:*?"<>|]/g, '').trim();
-  const devs = Array.from(new Set(reps.map(r => clean(r.deviceName) || '未知设备')));
-  const devPart = devs.length === 1 ? devs[0] : devs.slice(0, 2).join('-') + (devs.length > 2 ? '等' : '');
+  // S-02：文件名会跟着文件转发，不能带真机型号；统一用平台级标签。
+  const devPart = compareNameDevicePart(reps);
   const d = new Date();
   const p2 = (n) => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}`;
-  return `Perfara对比报告_${devPart}_${reps.length}份_${stamp}.html`;
+  return `Perfara对比报告_${devPart || '设备'}_${reps.length}份_${stamp}.html`;
 }
 
 ipcMain.handle('library-export-compare-report', async (_e, ids) => {

@@ -30,7 +30,7 @@ const HISTORY = path.join(REPORTS, 'history');
 const MAIN = path.join(PROJ, '_client_src', 'app', 'main.js');
 const OUT = process.argv[2] || path.join(os.tmpdir(), 'perfara-cmp-lanes');
 fs.mkdirSync(OUT, { recursive: true });
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 
 // 4 份真实报告，时长差得远：37.4s / 单点 / 14.8s / 8.0s —— 正是会糊在一起的形态
 const IDS = [
@@ -47,19 +47,8 @@ function check(name, cond, detail) {
   cond ? passed++ : (failed++, FAILED.push(name));
 }
 
-/** 按大括号配对从 main.js 里抠出指定函数源码 */
-function extractFn(src, name) {
-  const needle = 'function ' + name + '(';
-  const i = src.indexOf(needle);
-  if (i < 0) throw new Error('未找到函数：' + name);
-  let depth = 0, started = false, j = i;
-  for (; j < src.length; j++) {
-    const c = src[j];
-    if (c === '{') { depth++; started = true; }
-    else if (c === '}') { depth--; if (started && depth === 0) { j++; break; } }
-  }
-  return src.slice(i, j);
-}
+// 共享抽取工具：自动带上被调用到的其它顶层函数，新增依赖不用再改测试
+const { extractFns } = require('../_lib/extract-fn.js');
 
 /** 抽取 `const NAME = ...;` 整条语句（感知字符串/模板串，不被字符串里的括号误导） */
 function extractConst(src, name) {
@@ -198,7 +187,8 @@ function buildCompare() {
   const names = ['getBundledReportsDir', 'safeReportId', 'readHistoryIndex', 'readReportPayload',
     'inlineEcharts', 'loadPayloadAny', '_inlineJson', 'buildCompareMeta',
     'buildSharedCompareHtml', 'suggestCompareName'];
-  const code = names.map(n => extractFn(src, n)).join('\n\n') +
+  // getHistoryDir 由下面 patched 前面的桩函数提供，不从 main.js 抽（真实现依赖 app/__dirname）
+  const code = extractFns(src, names, { exclude: ['getHistoryDir'] }) +
     '\n\n' + extractConst(src, 'CMP_MAX') + '\n\n' + extractConst(src, 'CMP_BOOT_JS');
   const patched = 'function getHistoryDir() { return ' + JSON.stringify(HISTORY) + '; }\n\n' + code
     .replace(/function getBundledReportsDir\(\)\s*\{[\s\S]*?\n\}/,
@@ -206,9 +196,17 @@ function buildCompare() {
     .replace(/function readHistoryIndex\(\)\s*\{[\s\S]*?\n\}/,
       'function readHistoryIndex() { return JSON.parse(fs.readFileSync(' +
       JSON.stringify(path.join(HISTORY, 'index.json')) + ', "utf8")); }');
-  const factory = new Function('fs', 'path', patched +
-    '\nreturn { buildSharedCompareHtml, suggestCompareName };');
-  return factory(fs, path).buildSharedCompareHtml(IDS);
+  // S-02：脱敏实现已抽到 src/redaction.js（S-02 前是 main.js 内的一份，只脱 deviceId/udid），
+  // 这里不再从 main.js 抽取，改为注入 —— 免得测试里留着第二份口径。
+  const Redaction = require(path.join(PROJ, '_client_src', 'app', 'src', 'redaction.js'));
+  const factory = new Function('fs', 'path',
+    'redactSharedPayload', 'buildRedactedCompareMeta', 'platformLabel',
+    'REDACTED_PACKAGE', 'compareNameDevicePart',
+    patched + '\nreturn { buildSharedCompareHtml, suggestCompareName };');
+  return factory(fs, path,
+    Redaction.redactSharedPayload, Redaction.buildRedactedCompareMeta, Redaction.platformLabel,
+    Redaction.REDACTED_PACKAGE, Redaction.compareNameDevicePart)
+    .buildSharedCompareHtml(IDS);
 }
 
 async function main() {

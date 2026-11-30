@@ -22,6 +22,8 @@ import version_scheme as vs  # noqa: E402
 ROOT = os.path.dirname(HERE)
 PY_SRC = os.path.join(HERE, 'version_scheme.py')
 JS_SRC = os.path.join(ROOT, '_client_src', 'app', 'src', 'version-scheme.js')
+APP_VER_SRC = os.path.join(ROOT, '_client_src', 'app', 'src', 'app-version.js')
+VER_TXT = os.path.join(ROOT, 'perfara', 'collector', 'resources', 'version.txt')
 
 PASS = 0
 FAIL = 0
@@ -82,6 +84,27 @@ def main():
     # 双向「明确标注」：两边都得指到对方，防止有人只改一侧还以为只有一个实现。
     check('JS 镜像显式标注 Python 真值源', 'version_scheme.py' in js)
     check('Python 真值源显式标注 JS 镜像', 'version-scheme.js' in py)
+
+    # 2026-11-26 新增：两段式历史 tag（v2026.1 / v2026.10）同时命中两套正则，
+    # 必须在解析入口先按 legacy 拒绝，否则会被当成新版本提示用户降级。
+    check('JS 解析入口先拒绝 legacy', 'if (isLegacyVersion(text)) return null;' in js)
+    check('Python 解析入口先拒绝 legacy', 'if is_legacy_version(text):' in py)
+    check('两段式历史 tag 两侧都不解析为合法版本',
+          vs.parse_version('v2026.1') is None and vs.parse_version('v2026.10') is None)
+
+    # 源码常量 / 包内标识必须一致：--app-version=X.Y 只写 version.txt，
+    # 漏改源码常量会让标题、更新检查与包内版本漂移。
+    if os.path.isfile(APP_VER_SRC) and os.path.isfile(VER_TXT):
+        with open(APP_VER_SRC, encoding='utf-8') as f:
+            app_js = f.read()
+        with open(VER_TXT, encoding='utf-8') as f:
+            ver_txt = f.read().strip()
+        m = re.search(r"APP_VERSION\s*:\s*'([^']+)'", app_js)
+        app_ver = m.group(1) if m else None
+        check('APP_VERSION 与包内 version.txt 一致',
+              bool(app_ver) and app_ver == ver_txt, 'js=%r txt=%r' % (app_ver, ver_txt))
+    else:
+        print('  SKIP APP_VERSION / version.txt 一致性（文件缺失）')
 
     print('RESULT: %d passed, %d failed' % (PASS, FAIL))
     return 1 if FAIL else 0

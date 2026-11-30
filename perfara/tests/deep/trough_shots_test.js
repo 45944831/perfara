@@ -206,7 +206,10 @@ for (const page of ['index.html', 'iphone.html', 'iphone_gpu.html']) {
 const perfHtml = fs.readFileSync(path.join(REPORTS, 'perf.html'), 'utf8');
 check('perf.html 含低谷截图画廊脚本', perfHtml.includes('__TROUGH_SHOTS_V1__'), true);
 check('perf.html 读取 data.shots', /data\.shots/.test(perfHtml), true);
-check('perf.html 曲线用 markPoint 贴缩略图', /markPoint/.test(perfHtml) && /symbol:\s*'image:\/\//.test(perfHtml), true);
+// 2026-11-20 起报告页改用橙色序号圆点：36×80 的缩略图会盖住曲线本身。
+// 缩略图仍在下方画廊与采集窗口内使用（见 trough_shots_ui_test 的 live 断言）。
+check('perf.html 曲线低峰标记用序号圆点（不贴缩略图）',
+  /markPoint/.test(perfHtml) && /symbol:\s*'circle'/.test(perfHtml) && !/symbol:\s*'image:\/\//.test(perfHtml), true);
 check('perf.html 标记优先用小图', /s\.thumbUrl\s*\|\|\s*s\.thumb/.test(perfHtml), true);
 
 const shotsSrc = fs.readFileSync(path.join(APP, 'src', 'trough-shots.js'), 'utf8');

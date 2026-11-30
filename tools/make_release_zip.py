@@ -285,6 +285,23 @@ def check_reports_assets(src):
         sys.exit('  错误：报告目录白名单里的文件不存在: ' + ', '.join(miss))
 
 
+def check_binary_assets(src):
+    """WeakNet.exe 不入 git，缺件/旧版会让弱网功能静默失效；这里硬校验后再打。"""
+    import hashlib
+    from release_assets import WEAKNET
+    p = os.path.join(src, *WEAKNET['rel'].split('/'))
+    if not os.path.isfile(p):
+        sys.exit('  错误：缺少弱网引擎 %s（需手工放到位，见 tools/release_assets.py）' % WEAKNET['rel'])
+    size = os.path.getsize(p)
+    with open(p, 'rb') as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    if size != WEAKNET['size'] or digest != WEAKNET['sha256']:
+        sys.exit('  错误：弱网引擎与期望值不符（version=%s, size=%d, sha256=%s）；'
+                 '升级后请同步 tools/release_assets.py'
+                 % (WEAKNET['version'], size, digest))
+    print('  弱网引擎校验通过: %s (%s, %d B)' % (WEAKNET['rel'], WEAKNET['version'], size))
+
+
 def main():
     mode = sys.argv[1]
     src = sys.argv[2]
@@ -317,6 +334,7 @@ def main():
     t0 = time.time()
     if mode == 'full':
         check_reports_assets(src)      # S-04：白名单里的交付资源必须真的存在
+        check_binary_assets(src)       # 弱网引擎：缺件/旧版一律中止打包
     os.makedirs(os.path.dirname(out), exist_ok=True)
     if app_ver:
         vf = os.path.join(src, 'collector', 'resources', 'version.txt')

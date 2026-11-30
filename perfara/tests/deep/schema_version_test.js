@@ -46,18 +46,8 @@ function check(name, fn) {
 }
 
 /** 按大括号配对抠出指定函数源码（与同目录其它 deep 测试同一手法） */
-function extractFn(src, name) {
-  const needle = 'function ' + name + '(';
-  const i = src.indexOf(needle);
-  if (i < 0) throw new Error('未找到函数：' + name);
-  let depth = 0, started = false, j = i;
-  for (; j < src.length; j++) {
-    const c = src[j];
-    if (c === '{') { depth++; started = true; }
-    else if (c === '}') { depth--; if (started && depth === 0) { j++; break; } }
-  }
-  return src.slice(i, j);
-}
+// 共享抽取工具：自动带上被调用到的其它顶层函数，新增依赖不用再改测试
+const { extractFn } = require('../_lib/extract-fn.js');
 
 // ══════════════════════════════════════════════════════════════════════════
 // A. perf2.html

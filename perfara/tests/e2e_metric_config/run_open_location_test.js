@@ -19,7 +19,7 @@ fs.mkdirSync(path.join(ROOT, 'history'), { recursive: true });
 for (const f of fs.readdirSync(path.join(__dirname, 'fixtures_history'))) {
   fs.copyFileSync(path.join(__dirname, 'fixtures_history', f), path.join(ROOT, 'history', f));
 }
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
 
 let passed = 0, failed = 0;

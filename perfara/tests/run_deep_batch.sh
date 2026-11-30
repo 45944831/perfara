@@ -14,6 +14,11 @@ mkdir -p "$OUT"
 SUMMARY=()
 FAIL_NAMES=()
 
+# 动态端口：每次调用各拿一个空闲端口，避免「放最后避免相互占端口」的顺序依赖。
+pick_port() {
+  "$PY" -c "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1]);s.close()"
+}
+
 report() {
   local name="$1" rc="$2"
   SUMMARY+=("$(printf '%-24s exit=%s' "$name" "$rc")")
@@ -26,7 +31,7 @@ run_node() {
   echo ">>> [$name]"
   echo "============================================================"
   local rc=0
-  ( cd perfara/tests/deep && "$NODE" "$@" 2>&1 | tail -30 ) || rc=$?
+  ( cd perfara/tests/deep && PERFARA_TEST_PORT="$(pick_port)" "$NODE" "$@" 2>&1 | tail -30 ) || rc=$?
   echo "    [exit=$rc]"
   report "$name" "$rc"
   sleep 1
@@ -38,13 +43,15 @@ run_py() {
   echo ">>> [$name]"
   echo "============================================================"
   local rc=0
-  "$PY" "$@" 2>&1 | tail -30 || rc=$?
+  PERFARA_TEST_PORT="$(pick_port)" "$PY" "$@" 2>&1 | tail -30 || rc=$?
   echo "    [exit=$rc]"
   report "$name" "$rc"
   sleep 1
 }
 
 run_py   "version_scheme"       perfara/tests/deep/version_scheme_py_test.py
+# 离线依赖审计与 SBOM：lock/区间一致、许可证白名单、包完整性
+run_py   "dependency_audit"     tools/dependency_audit.py
 run_py   "launcher_process"     perfara/tests/deep/launcher_process_test.py
 run_py   "launcher_port"        perfara/tests/deep/launcher_port_test.py
 # 祖先进程存活守卫：杀掉「启动器」层、留住「bootloader」层，带守卫的服务进程必须自行退出
@@ -107,9 +114,37 @@ run_node "pc_launch_injection"  ../deep/pc_launch_injection_test.js
 run_py   "seed_integrity"       perfara/tests/deep/seed_integrity_test.py --src
 # XSS 探测：上传恶意字段 → 看板/单文件报告渲染，网络可达路径必须安全（本地报告库只记 RISK）
 run_node "xss_deep"             ../deep/xss_deep_test.js
+# 2026-11-26：此前「写完但从未登记」的 5 套用例纳入常规回归。
+run_py   "adversarial"           perfara/tests/deep/adversarial_deep_test.py
+run_py   "tenant_isolation"      perfara/tests/deep/tenant_isolation_repro.py
+run_py   "upload_500_leak"       perfara/tests/deep/upload_500_leak_repro.py
+run_py   "auth_default"          perfara/tests/deep/auth_default_test.py
+run_py   "metric_config_upload"  perfara/tests/test_metric_config_upload.py
+# 发布包冒烟必须有 zip 才能跑；仓库不入库大包，缺包时显式跳过（不算 FAIL）。
+SMOKE_ZIP="release/交付_20261120/Perfara_Portable_20261120_v2.1.zip"
+if [ -f "$SMOKE_ZIP" ]; then
+  run_py   "zip_smoke"           perfara/tests/deep/zip_smoke_test.py "$SMOKE_ZIP"
+else
+  echo "    [skip] zip_smoke：未找到 $SMOKE_ZIP（发布包不入库，需在本地放好）"
+fi
 # 接口深度用例与看板实时端到端：需要起临时服务，放最后避免相互占端口
 run_py   "api_deep"             perfara/tests/deep/api_deep_test.py
 run_node "spa_live_e2e"         ../deep/spa_live_e2e_test.js
+# 插桩式 E2E：在真实浏览器里观测 setOption 节奏 / bfcache 恢复 / 产物脱敏（P1-3）
+run_node "instrumented_e2e"     ../deep/instrumented_e2e_test.js
+# API 故障注入：自带临时库与动态端口，覆盖并发/超大/断连/幂等/隔离/重启（P1-4）
+run_py   "api_fault_inject"     perfara/tests/api_fault_injection_test.py
+# 长稳与大数据量压力：2600/6000/12000 点报告 + 120 份库 + 15 秒内存曲线（P2-6）
+run_node "stress_scale"         ../deep/stress_scale_test.js
+# 安全渗透：导航/IPC 白名单、超深嵌套、分享包完整脱敏链（P2-7）
+run_node "security_penetration" ../deep/security_penetration_test.js
+# 属性/随机测试：固定种子 36 组随机样本 + 脱敏幂等不变量（P2-8）
+run_node "property_invariants"  ../property_invariants_test.js
+# 备份恢复 / 损坏库识别 / 包升级回滚与损坏包拒绝
+run_py   "db_recovery"          perfara/tests/deep/db_recovery_test.py
+run_py   "package_lifecycle"    perfara/tests/deep/package_lifecycle_test.py
+# UAT 核心旅程的可自动化部分（报告生成 → 图表 → 报告库 → 脱敏分享）
+run_node "uat_workflow"         ../deep/uat_workflow_test.js
 
 echo
 echo "==================== 汇总 ===================="

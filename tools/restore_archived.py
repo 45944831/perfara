@@ -41,7 +41,16 @@ def restore_tests(overwrite=False):
             rel = '/'.join(parts)
             if not rel:
                 continue
-            target = os.path.join(dest, rel.replace('/', os.sep))
+            target = os.path.abspath(os.path.join(dest, rel.replace('/', os.sep)))
+            root = os.path.abspath(dest)
+            # Zip-Slip：归档条目可能含 ../ 或绝对路径，越界条目一律跳过。
+            try:
+                inside = os.path.commonpath([root, target]) == root
+            except ValueError:  # Windows 上不同盘符
+                inside = False
+            if not inside:
+                print('  跳过越界条目: %s' % name)
+                continue
             if info.is_dir():
                 os.makedirs(target, exist_ok=True)
                 continue

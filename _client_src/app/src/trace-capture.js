@@ -648,8 +648,13 @@ class TraceCapture {
     } finally {
       // 无论成功 / 失败 / 取消：本轮碰过的设备端临时文件一律收掉（见 _cleanupRemote）。
       for (let i = 0; i < remotes.length; i++) this._cleanupRemote(remotes[i]);
-      this._running = false;
-      if (this._activeToken === token) this._activeToken = null;
+      // C-02：cancel() 会立即释放 busy 允许下一轮启动。若此时新任务已把 _activeToken
+      // 换成自己的 token，旧任务收尾绝不能清掉新任务的 _running，否则第三轮会
+      // 穿过 busy 检查与在途任务并发。运行态与 token 必须同进同退。
+      if (this._activeToken === token) {
+        this._activeToken = null;
+        this._running = false;
+      }
       this._cancelledTokens.delete(token);
     }
   }

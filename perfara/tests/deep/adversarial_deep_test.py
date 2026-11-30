@@ -38,7 +38,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 PERFARA = os.path.abspath(os.path.join(HERE, "..", ".."))
 REPO = os.path.abspath(os.path.join(PERFARA, ".."))
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8161
+PORT = int(os.environ.get("PERFARA_TEST_PORT") or (sys.argv[1] if len(sys.argv) > 1 else 8161))
 BASE = f"http://127.0.0.1:{PORT}"
 TIMEOUT = 120
 
@@ -141,6 +141,8 @@ def start_server():
     env = dict(os.environ)
     env["WEB_PERF_DB"] = db
     env["PERFARA_HOME"] = TMP
+    # 测试夹具：显式开启超管 UID，覆盖「自报 uid 可越权」的既有断言分支。
+    env["PERFARA_SUPER_UID"] = "perfara-super-test"
     env["PYTHONIOENCODING"] = "utf-8"
     log = open(os.path.join(TMP, "server.log"), "wb")
     SERVER = subprocess.Popen(
@@ -431,9 +433,9 @@ def run_tests():
     st, _, _ = jcall("POST", "/api/admin/reparse", {"uid": "perfara123"})
     check("演示账号 reparse 403", st == 403, str(st))
 
-    st, _, r = jcall("GET", "/api/tests", {"uid": "wonderxu"})
+    st, _, r = jcall("GET", "/api/tests", {"uid": "perfara-super-test"})
     check("超管 UID 可读全量（设计行为）", st == 200 and (r or {}).get("total", 0) >= 1, f"{st} total={(r or {}).get('total')}")
-    risk("任意调用方自报 uid=wonderxu 即可读取全部数据", st == 200,
+    risk("任意调用方自报 uid=perfara-super-test 即可读取全部数据", st == 200,
          "uid 只是请求参数，不是凭据；默认回环时风险有限，--host 0.0.0.0 时等于全量公开")
 
     token = dbq("SELECT share_md5 FROM test_runs WHERE id=?", (alice_id,))[0][0]

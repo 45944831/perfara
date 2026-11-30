@@ -1,0 +1,9 @@
+# 直接依赖的已验证版本快照（2026-11-26，tools/.venv / Python 3.13）
+# 用法：pip install -r requirements.lock
+# 传递依赖仍由 pip 解析；如要完全冻结，用 `pip freeze > requirements.full.lock`。
+fastapi==0.150.0
+uvicorn[standard]==0.54.0
+sqlalchemy==2.1.5
+pydantic==2.14.1
+pydantic-settings==2.16.0
+python-multipart==0.0.32

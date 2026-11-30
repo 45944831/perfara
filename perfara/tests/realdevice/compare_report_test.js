@@ -21,7 +21,7 @@ const MAIN = path.join(PROJ, '_client_src', 'app', 'main.js');
 const PRELOAD = path.join(PROJ, '_client_src', 'app', 'preload-library.js');
 const OUT = process.argv[2] || path.join(os.tmpdir(), 'perfara-compare');
 fs.mkdirSync(OUT, { recursive: true });
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -29,19 +29,8 @@ function check(name, cond, detail) {
   cond ? passed++ : failed++;
 }
 
-/** 按大括号配对从 main.js 里抠出指定函数源码 */
-function extractFn(src, name) {
-  const needle = 'function ' + name + '(';
-  const i = src.indexOf(needle);
-  if (i < 0) throw new Error('未找到函数：' + name);
-  let depth = 0, started = false, j = i;
-  for (; j < src.length; j++) {
-    const c = src[j];
-    if (c === '{') { depth++; started = true; }
-    else if (c === '}') { depth--; if (started && depth === 0) { j++; break; } }
-  }
-  return src.slice(i, j);
-}
+// 共享抽取工具：自动带上被调用到的其它顶层函数，新增依赖不用再改测试
+const { extractFn, extractFns } = require('../_lib/extract-fn.js');
 
 /** 抠出 const 常量声明：先试「数组 + join」的多行写法，再退化为单行写法 */
 function extractConst(src, name, stopAt) {
@@ -63,7 +52,10 @@ function prepareHistory() {
   const dir = path.join(OUT, 'history');
   fs.mkdirSync(dir, { recursive: true });
   const nowIso = new Date().toISOString();
+  // 默认走固定夹具；只有显式设置 PERFARA_USE_REAL_HISTORY=1 才读本机真实报告库。
+  const useReal = process.env.PERFARA_USE_REAL_HISTORY === '1';
   const readIndex = () => {
+    if (!useReal) return null;
     const p = path.join(REAL_HISTORY, 'index.json');
     if (!fs.existsSync(p)) return null;
     try { const a = JSON.parse(fs.readFileSync(p, 'utf8')); return Array.isArray(a) ? a : null; } catch (_) { return null; }
@@ -86,7 +78,7 @@ function prepareHistory() {
   }
 
   // 只有一份：复制成两份同时参与对比
-  const realFiles = fs.existsSync(REAL_HISTORY)
+  const realFiles = (useReal && fs.existsSync(REAL_HISTORY))
     ? fs.readdirSync(REAL_HISTORY).filter(f => /\.js$/.test(f) && f !== 'index.js')
     : [];
   let idA = null, payloadA = null;
@@ -169,23 +161,32 @@ async function main() {
   const { dir: historyDir, ids } = prepareHistory();
   const code = [
     extractConst(mainSrc, 'CMP_MAX'),
-    extractFn(mainSrc, 'safeReportId'),
-    extractFn(mainSrc, 'readReportPayload'),
-    // inlineEcharts：echarts 内联实现，被 buildSharedCompareHtml 调用
-    extractFn(mainSrc, 'inlineEcharts'),
-    // 分享包脱敏：buildSharedCompareHtml 内联数据前会调它，不抽出来会 ReferenceError
-    extractFn(mainSrc, 'redactSharedPayload'),
-    extractFn(mainSrc, 'loadPayloadAny'),
-    extractFn(mainSrc, '_inlineJson'),
-    extractFn(mainSrc, 'buildCompareMeta'),
+    // getHistoryDir / getBundledReportsDir 在本用例里由 new Function 的参数注入，
+    // 不能把 main.js 的真实现一起抽出来（函数声明会覆盖同名参数）。
+    extractFns(mainSrc, [
+      'safeReportId',
+      'readReportPayload',
+      // inlineEcharts：echarts 内联实现，被 buildSharedCompareHtml 调用
+      'inlineEcharts',
+      'loadPayloadAny',
+      '_inlineJson',
+      'buildCompareMeta',
+      'buildSharedCompareHtml',
+      'suggestCompareName',
+      'readHistoryIndex',
+    ], { exclude: ['getHistoryDir', 'getBundledReportsDir'] }),
     extractConst(mainSrc, 'CMP_BOOT_JS', 'function buildSharedCompareHtml'),
-    extractFn(mainSrc, 'buildSharedCompareHtml'),
-    extractFn(mainSrc, 'suggestCompareName'),
-    extractFn(mainSrc, 'readHistoryIndex'),
   ].join('\n\n');
+  // S-02：脱敏实现已抽到 src/redaction.js（原先是 main.js 内的一份，只脱 deviceId/udid）。
+  // 这里以参数注入，共享同一套口径。
+  const Redaction = require(path.join(PROJ, '_client_src', 'app', 'src', 'redaction.js'));
   const factory = new Function('fs', 'path', 'getHistoryDir', 'getBundledReportsDir',
+    'redactSharedPayload', 'buildRedactedCompareMeta', 'compareNameDevicePart',
+    'platformLabel', 'REDACTED_PACKAGE',
     code + '\nreturn { buildSharedCompareHtml, suggestCompareName, readHistoryIndex, buildCompareMeta };');
-  const api = factory(fs, path, () => historyDir, () => REPORTS);
+  const api = factory(fs, path, () => historyDir, () => REPORTS,
+    Redaction.redactSharedPayload, Redaction.buildRedactedCompareMeta,
+    Redaction.compareNameDevicePart, Redaction.platformLabel, Redaction.REDACTED_PACKAGE);
 
   check('索引可读到 2 条', api.readHistoryIndex().length === 2, api.readHistoryIndex().length);
   check('少于 2 份时拒绝打包（返回 ok:false）',
@@ -231,6 +232,33 @@ async function main() {
   check('注入了进入对比视图的引导脚本', /CMP_BOOT|runCompare\(\)/.test(html) && /insertBefore\(head, cmp\)/.test(html));
   check('标题已替换为对比报告标题', /<title>Perfara 对比报告/.test(html), (/<title>([^<]*)<\/title>/.exec(html) || [])[1]);
   check('含自包含说明注释', /Perfara 单文件对比报告/.test(html));
+  // S-02：对比包是要转发给第三方的 —— 机型与真实包名不得出现在标题/副标题/索引里。
+  {
+    // 注意：脱敏发生在打包时（safeReps），原始索引文件本身仍带真机信息；
+    // 这里要查的是**内联进包里的那份** reportIndex。
+    const rm = /var reportIndex\s*=\s*(\[[\s\S]*?\]);\s*\n<\/script>/.exec(html);
+    let inlined = [];
+    try { inlined = rm ? JSON.parse(rm[1].replace(/\\u003c/g, '<')) : []; } catch (_) { inlined = []; }
+    const leaked = [];
+    for (const r of inlined) {
+      if (r.deviceName && !/^(Android|iOS|PC) 设备$/.test(r.deviceName)) {
+        leaked.push({ id: r.id, deviceName: r.deviceName });
+      }
+      if (r.app && r.app !== Redaction.REDACTED_PACKAGE) leaked.push({ id: r.id, app: r.app });
+      if (r.deviceId && r.deviceId !== '已脱敏') leaked.push({ id: r.id, deviceId: r.deviceId });
+    }
+    check('对比包内联索引不含真机型号 / 真实包名 / 设备 ID',
+      inlined.length === 2 && leaked.length === 0, { count: inlined.length, leaked });
+    // ↓ 这里的品牌词表是**泄漏检测规则**（否定断言），不是真机标识本身：
+    //   没有它就没法发现「产物里漏出了机型」。与「真实机型字符串禁止入库」
+    //   是两回事 —— 词表里的都是通用品牌/系列名，不指向任何一台具体设备。
+    check('对比包标题不含真机型号',
+      !/iPhone 15|OPPO|vivo|Xiaomi|Redmi|Pixel \d/i.test(built.meta.title), built.meta.title);
+    check('对比包副标题不含真实包名',
+      !/com\.[a-z]+\.[a-z]/i.test(built.meta.sub), built.meta.sub);
+    check('对比包文件名不含真机型号',
+      !/iPhone 15|OPPO|vivo|Xiaomi|Redmi|Pixel \d/i.test(built.name), built.name);
+  }
   check('脚本闭合标签完整（无破损注入）', (html.match(/<script>/g) || []).length === (html.match(/<\/script>/g) || []).length,
     { open: (html.match(/<script>/g) || []).length, close: (html.match(/<\/script>/g) || []).length });
 

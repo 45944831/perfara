@@ -9,7 +9,7 @@ const pw = require('playwright-core');
 const REPORTS = path.resolve(__dirname, '..', '..', 'collector', 'resources', 'reports');
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-shot-'));
 const FIX = path.resolve(__dirname, 'fixtures_history');
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const EDGE = require('../browser.js')();
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' };
 
 // 造一份 android 报告数据（图形更饱满，便于观察）

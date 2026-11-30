@@ -128,7 +128,7 @@ def check_detail_endpoints(port, db_path):
         con.close()
     bad = []
     for tid in ids:
-        for uid in ("perfara123", "wonderxu"):
+        for uid in ("perfara123", "perfara-super-test"):
             req = urllib.request.Request("http://127.0.0.1:%d/api/tests/%d" % (port, tid))
             req.add_header("X-WebPerf-Uid", uid)
             try:
