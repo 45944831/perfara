@@ -223,6 +223,9 @@ async function main() {
   // ── E Web 看板 SPA ───────────────────────────────────────────────────────
   console.log('[E] SPA 看板：注入补丁按 payload.metricOrder 重排');
   const bundlePath = path.resolve(__dirname, '..', '..', 'frontend', 'dist', 'assets', 'index-CX8C-b2E.js');
+  if (!fs.existsSync(bundlePath)) {
+    console.log('  SKIP  SPA bundle 未入库（干净 checkout / CI，产物由外部 SPA 源码构建）');
+  } else {
   const bundle = fs.readFileSync(bundlePath, 'utf8');
   const mStart = bundle.indexOf('/*perfara-metric-order-patch-v1*/');
   const mEnd = bundle.indexOf('/*perfara-metric-order-patch-end*/');
@@ -259,6 +262,7 @@ async function main() {
     check('SPA 图表按新顺序', spaOrder['chart-mem'] === '0' && spaOrder['chart-fps'] === '1000' && spaOrder['chart-cpu'] === '2000' && spaOrder['chart-net'] === '3000', spaOrder);
     check('SPA 补丁无 JS 报错', spaErrors.length === 0, spaErrors.slice(0, 2));
     await spa.close();
+  }
   }
 
   console.log(`RESULT: ${pass} passed, ${fail} failed`);

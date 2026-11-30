@@ -108,6 +108,8 @@ TARGETS = [
         "new": "status_code=400,",
         "test": [[PY, "perfara/tests/deep/adversarial_deep_test.py"]],
         "guard": "adversarial_deep_test（413 断言）",
+        # 只靠非零退出码会把「缺构建产物」误判成守卫抓到；必须命中 413 断言文本
+        "expect": "413",
         "timeout": 420,
     },
 ]
@@ -139,11 +141,17 @@ def main():
             continue
         path = ROOT / t["file"]
         raw = path.read_bytes()
+        # Git 在 Windows checkout 上会把 LF 转成 CRLF；两种行尾都要能命中靶点，
+        # 否则 CI 上会误报「实现已变」直接 SKIP。
         needle = t["old"].encode("utf-8")
+        replacement = t["new"].encode("utf-8")
+        if needle not in raw and b"\n" in needle:
+            needle = needle.replace(b"\n", b"\r\n")
+            replacement = replacement.replace(b"\n", b"\r\n")
         if needle not in raw:
             results.append((t["id"], "SKIP", "靶点文本未找到（实现已变？）", t["guard"]))
             continue
-        mutant = raw.replace(needle, t["new"].encode("utf-8"))
+        mutant = raw.replace(needle, replacement)
         try:
             path.write_bytes(mutant)
             codes = []
@@ -155,7 +163,8 @@ def main():
                     details.append(f"{cmd[-1]}:绿")
                 else:
                     details.append(f"{cmd[-1]}:{code} {detail}")
-            caught = any(c != 0 for c in codes)
+            expect = t.get("expect")
+            caught = any(c != 0 and (not expect or expect in d) for c, d in zip(codes, details))
             results.append((t["id"], "抓到" if caught else "漏网", " ".join(details)[:500], t["guard"]))
         finally:
             path.write_bytes(raw)
@@ -178,7 +187,12 @@ def main():
             continue
         path = ROOT / t["file"]
         raw = path.read_bytes()
-        if t["new"].encode("utf-8") in raw and t["old"].encode("utf-8") not in raw:
+        new_bytes = t["new"].encode("utf-8")
+        old_bytes = t["old"].encode("utf-8")
+        if new_bytes not in raw and b"\r\n" in raw:
+            new_bytes = new_bytes.replace(b"\n", b"\r\n")
+            old_bytes = old_bytes.replace(b"\n", b"\r\n")
+        if new_bytes in raw and old_bytes not in raw:
             dirty.append(t["id"])
     if dirty:
         print("!! 恢复失败，残留变异：" + ",".join(dirty))

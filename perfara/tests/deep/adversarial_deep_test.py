@@ -537,16 +537,23 @@ def run_tests():
               f"{st} {hd.get('content-type')}")
     st, _, body = call("GET", "/")
     check("看板首页 200", st == 200, str(st))
-    index_html = open(os.path.join(dist, "index.html"), "rb").read().decode("utf-8", "replace")
-    # 只看资源依赖：署名锚点 <a href="https://github.com/..."> 不是请求，剥掉再判
-    no_anchors = re.sub(r"<a\b[^>]*>.*?</a>", "", index_html, flags=re.S | re.I)
-    check("index.html 除署名锚点外无外部 http(s) 依赖",
-          "https://" not in no_anchors and "http://" not in no_anchors,
-          no_anchors[:120])
+    index_path = os.path.join(dist, "index.html")
+    if not os.path.isfile(index_path):
+        print("  SKIP  index.html 未入库（干净 checkout / CI，产物由外部 SPA 源码构建）")
+    else:
+        index_html = open(index_path, "rb").read().decode("utf-8", "replace")
+        # 只看资源依赖：署名锚点 <a href="https://github.com/..."> 不是请求，剥掉再判
+        no_anchors = re.sub(r"<a\b[^>]*>.*?</a>", "", index_html, flags=re.S | re.I)
+        check("index.html 除署名锚点外无外部 http(s) 依赖",
+              "https://" not in no_anchors and "http://" not in no_anchors,
+              no_anchors[:120])
     st, _, body = call("GET", "/api/definitely-not-a-route")
     check("未知 API 返回 404 而非 SPA 首页", st == 404 and b"<html" not in body.lower(), f"{st}")
     st, _, body = call("GET", "/whatever/route")
-    check("未知前端路由回落 index.html", st == 200 and b"<html" in body.lower(), str(st))
+    if os.path.isfile(index_path):
+        check("未知前端路由回落 index.html", st == 200 and b"<html" in body.lower(), str(st))
+    else:
+        print("  SKIP  前端路由回落（缺 index.html 产物）")
 
     # ───────────────────────── 10 并发与库健康 ─────────────────────────
     section("10 并发与库健康")

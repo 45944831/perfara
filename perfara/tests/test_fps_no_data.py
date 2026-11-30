@@ -46,6 +46,10 @@ def check(name, cond, detail=None):
 def load_ios():
     """导入 collect_ios.py（模块级只注册信号处理，不会连设备）。"""
     path = os.path.join(SCRIPTS, 'collect_ios.py')
+    # 干净 checkout 不含内置 ios-tools 脚本；CI 明确 SKIP，不当产品缺陷。
+    if not os.path.isfile(path):
+        print('  SKIP  iOS 采集脚本未入库（collect_ios.py 缺失）')
+        return None
     spec = importlib.util.spec_from_file_location('collect_ios_under_test', path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -77,6 +81,8 @@ def zero_display():
 def test_ios():
     print('\n-- iOS：无帧数据时仍上报样本，fps 写 null --')
     mod = load_ios()
+    if mod is None:
+        return
 
     # 1. 通道没给任何帧（tc==0、opengl 也没给）→ 样本必须在，fps 必须 null
     out = emit_once(mod, {'physFootprint': 123456, 'cpuUsage': 12.5}, zero_display())

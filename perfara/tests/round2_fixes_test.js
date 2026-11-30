@@ -125,13 +125,17 @@ console.log('\n-- 参数准确性报告（P-02 / P-03）--');
 {
   const pyPath = path.resolve(__dirname, '..', '..', 'perfara', 'collector', 'resources',
     'ios-tools', 'python', 'python', 'Scripts', 'collect_pc_perf.py');
-  const pySrc = fs.readFileSync(pyPath, 'utf8');
-  // P-02：procCpu 不再截断（Android 同口径，perf_source_audit 有「不被 100 截断」锁定）
-  const m = /"procCpu":\s*(.+?),?\s*\n/.exec(pySrc);
-  check('P-02.1 procCpu 不再 min(100) 截断（多线程满载可 >100%）',
-    !!m && !m[1].includes('min(100'), m && m[1]);
-  check('P-02.2 sysCpu 仍保留 0~100 截断（整机口径）',
-    pySrc.includes('"sysCpu": round(min(100.0, float(sys_cpu)), 1)'), true);
+  if (!fs.existsSync(pyPath)) {
+    console.log('  SKIP  P-02：内置 collect_pc_perf.py 未入库（干净 checkout / CI）');
+  } else {
+    const pySrc = fs.readFileSync(pyPath, 'utf8');
+    // P-02：procCpu 不再截断（Android 同口径，perf_source_audit 有「不被 100 截断」锁定）
+    const m = /"procCpu":\s*(.+?),?\s*\n/.exec(pySrc);
+    check('P-02.1 procCpu 不再 min(100) 截断（多线程满载可 >100%）',
+      !!m && !m[1].includes('min(100'), m && m[1]);
+    check('P-02.2 sysCpu 仍保留 0~100 截断（整机口径）',
+      pySrc.includes('"sysCpu": round(min(100.0, float(sys_cpu)), 1)'), true);
+  }
   // P-03：Android 归一化按相邻采样点取 ctx 差值速率
   const html = fs.readFileSync(path.resolve(__dirname, '..', '..', 'perfara', 'collector',
     'resources', 'reports', 'perf.html'), 'utf8');

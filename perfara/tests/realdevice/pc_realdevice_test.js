@@ -44,8 +44,12 @@ console.log(`目标进程: ${EXE}`);
 console.log(`Python  : ${PY}`);
 console.log(`脚本    : ${SCRIPT}\n`);
 
-if (!fs.existsSync(PY)) { console.log('内置 Python 不存在，无法测试'); process.exit(2); }
-if (!fs.existsSync(SCRIPT)) { console.log('collect_pc_perf.pyc 不存在，无法测试'); process.exit(2); }
+const SKIP_REASON = !fs.existsSync(PY) ? '内置 Python 未入库（干净 checkout / CI）'
+  : (!fs.existsSync(SCRIPT) ? 'collect_pc_perf.pyc 未入库（干净 checkout / CI）' : null);
+if (SKIP_REASON) {
+  console.log('SKIP  PC 真机采集：' + SKIP_REASON);
+  process.exit(0);
+}
 
 const rows = [];
 const stderrLines = [];
