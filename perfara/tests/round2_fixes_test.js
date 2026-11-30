@@ -71,7 +71,8 @@ console.log('\n-- FIX-14（P2）：CPU 频率 cpuinfo 优先 --');
     /let freqSource = null;/.test(adbSrc) && /freqSource = ms\[1\]/.test(adbSrc), true);
   check('14.4 返回对象带 freqSource（含错误路径）',
     /cores: \{ usage, freq \}, coreCount, freqSource \}/.test(adbSrc)
-    && /coreCount: 0,\n      freqSource: null/.test(adbSrc), true);
+    // Windows checkout 会把 LF 转成 CRLF，\s+ 兼容两种行尾
+    && /coreCount: 0,\s+freqSource: null/.test(adbSrc), true);
   check('14.5 collector 透传 freqSource',
     colSrc.includes('data.freqSource = cpuSnap.freqSource ?? null;'), true);
   // r3 遗留项闭环：freqSource 进 provenance sources（数据质量页显示频率精度）
@@ -95,7 +96,11 @@ console.log('\n-- FIX-15（P1）：pyc 无路可退的根因防护 --');
   check('15.1 compile 脚本把 .py 复制到 DST 同目录', compileSrc.includes('shutil.copyfile(SRC, py_dst)'), true);
   const pyPath = path.resolve(__dirname, '..', '..', 'perfara', 'collector', 'resources',
     'ios-tools', 'python', 'python', 'Scripts', 'collect_pc_perf.py');
-  check('15.2 Scripts/ 下现在有 .py 兜底（可回退）', fs.existsSync(pyPath), pyPath);
+  if (fs.existsSync(pyPath)) {
+    check('15.2 Scripts/ 下现在有 .py 兜底（可回退）', true, pyPath);
+  } else {
+    console.log('  SKIP  15.2：内置 collect_pc_perf.py 未入库（干净 checkout / CI，产物由构建脚本复制）');
+  }
   check('15.3 运行期检测 Bad magic / ImportError 后自动回退 .py',
     /Bad magic number\|ImportError/.test(pcSrc) && pcSrc.includes('this._pyFallback = true;'), true);
   check('15.4 回退时显式改用 .py（resolvePcScript 仍选 pyc，需强制覆盖）',

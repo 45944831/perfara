@@ -115,18 +115,49 @@ TARGETS = [
 ]
 
 
+FAIL_MARKERS = ("---- FAIL ----", "失败项:", "FAILED:")
+
+
+def failure_summary(full):
+    """抽取测试末尾的失败汇总段，供 expect 断言判定。
+
+    不能只看全文：PASS 行的用例名里也可能带 expect 关键字（如「…被 413 拒绝」），
+    把 PASS 误当命中会掩盖「守卫其实没坏、只是别处失败」的假阳性。
+    也不能只看末尾 4 行：RISK/汇总打印在 FAIL 之后时，期望文本会被挤出窗口。
+    只取最后一个失败标记到下一段分隔线之间的内容，兼顾两者。
+    """
+    lines = full.splitlines()
+    start = None
+    for i, ln in enumerate(lines):
+        if any(m in ln for m in FAIL_MARKERS):
+            start = i
+    if start is None:
+        return "\n".join(lines[-4:])
+    out = []
+    for ln in lines[start + 1:]:
+        s = ln.strip()
+        # 段分隔线（==== / ---- RISK ---- / ---- 汇总 ----）表示失败段结束
+        if ((len(s) >= 8 and (set(s) == {"="} or set(s) == {"-"}))
+                or s.startswith("---- RISK")):
+            break
+        out.append(ln)
+    return "\n".join(out) if out else "\n".join(lines[-4:])
+
+
 def run_cmd(cmd, timeout):
+    """返回 (exit_code, 末尾摘要, 完整输出)。完整输出供失败段精确抽取。"""
     try:
         proc = subprocess.run(
             cmd, cwd=str(ROOT), env=ENV, capture_output=True,
             text=True, encoding="utf-8", errors="replace", timeout=timeout,
         )
-        tail = (proc.stdout + "\n" + proc.stderr).strip().splitlines()
-        return proc.returncode, " | ".join(tail[-4:])[:400]
+        full = (proc.stdout + "\n" + proc.stderr).strip()
+        tail = full.splitlines()
+        return proc.returncode, " | ".join(tail[-4:])[:400], full
     except subprocess.TimeoutExpired:
-        return 124, "TIMEOUT"
+        return 124, "TIMEOUT", "TIMEOUT"
     except Exception as exc:  # noqa: BLE001 - 工具脚本需要把异常转成漏网信号
-        return 125, f"SPAWN_ERROR: {exc}"
+        return 125, f"SPAWN_ERROR: {exc}", f"SPAWN_ERROR: {exc}"
 
 
 def main():
@@ -156,15 +187,19 @@ def main():
             path.write_bytes(mutant)
             codes = []
             details = []
+            fulls = []
             for cmd in t["test"]:
-                code, detail = run_cmd(cmd, t["timeout"])
+                code, detail, full = run_cmd(cmd, t["timeout"])
                 codes.append(code)
+                fulls.append(full)
                 if code == 0:
                     details.append(f"{cmd[-1]}:绿")
                 else:
                     details.append(f"{cmd[-1]}:{code} {detail}")
             expect = t.get("expect")
-            caught = any(c != 0 and (not expect or expect in d) for c, d in zip(codes, details))
+            # expect 只在「失败汇总段」里找：PASS 行用例名可能带同样关键字，全文匹配会假阳性
+            caught = any(c != 0 and (not expect or expect in failure_summary(f))
+                         for c, f in zip(codes, fulls))
             results.append((t["id"], "抓到" if caught else "漏网", " ".join(details)[:500], t["guard"]))
         finally:
             path.write_bytes(raw)

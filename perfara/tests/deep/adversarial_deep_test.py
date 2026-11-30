@@ -535,12 +535,12 @@ def run_tests():
         st, hd, _ = call("GET", "/assets/" + js)
         check("SPA 的 .js 以 JavaScript MIME 返回", st == 200 and "javascript" in hd.get("content-type", ""),
               f"{st} {hd.get('content-type')}")
-    st, _, body = call("GET", "/")
-    check("看板首页 200", st == 200, str(st))
     index_path = os.path.join(dist, "index.html")
     if not os.path.isfile(index_path):
-        print("  SKIP  index.html 未入库（干净 checkout / CI，产物由外部 SPA 源码构建）")
+        print("  SKIP  静态资源组：index.html 未入库（干净 checkout / CI，产物由外部 SPA 源码构建）")
     else:
+        st, _, body = call("GET", "/")
+        check("看板首页 200", st == 200, str(st))
         index_html = open(index_path, "rb").read().decode("utf-8", "replace")
         # 只看资源依赖：署名锚点 <a href="https://github.com/..."> 不是请求，剥掉再判
         no_anchors = re.sub(r"<a\b[^>]*>.*?</a>", "", index_html, flags=re.S | re.I)
