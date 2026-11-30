@@ -10,8 +10,14 @@ on:
     # 每周一 03:17 UTC，用区间依赖发现上游版本漂移
     - cron: '17 3 * * 1'
 
+env:
+  # GitHub 的 windows runner 默认 cp1252，中文断言输出会 UnicodeEncodeError
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: '1'
+
 jobs:
   regression:
+    if: github.event_name != 'schedule'
     runs-on: windows-latest
     defaults:
       run:
@@ -80,6 +86,7 @@ jobs:
   # 变异测试：探针会临时改坏实现并跑守卫，CI 在干净 checkout 上隔离执行，
   # 任何靶点没被守卫抓到即失败；不进常规批次，避免污染本地工作区。
   mutation:
+    if: github.event_name != 'schedule'
     runs-on: windows-latest
     env:
       NODE_PATH: ${{ github.workspace }}/_client_src/app/node_modules
@@ -110,6 +117,7 @@ jobs:
   # 主 job 用 lock 保证可复现；这里用区间，才能发现上游发了新版本时的行为漂移。
   # 发现 lock 与区间不一致时，由 tools/check_requirements_sync.py 报错。
   dependency-range:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
