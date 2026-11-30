@@ -21,7 +21,9 @@ const pw = require('playwright-core');
 
 const REPO = path.resolve(__dirname, '..', '..', '..');
 const PERFARA = path.join(REPO, 'perfara');
-const PY = path.join(REPO, 'tools', '.venv', 'Scripts', 'python.exe');
+// env.sh 导出 PY_VENV（CI 上是装好依赖的系统 Python，本机是 tools/.venv）
+const PY = process.env.PY_VENV
+  || path.join(REPO, 'tools', '.venv', 'Scripts', 'python.exe');
 const EDGE = require('../browser.js')();
 const SEED = path.join(PERFARA, '_seed', 'webperf.db');
 const PORT = Number(process.env.PERFARA_TEST_PORT || 8147);

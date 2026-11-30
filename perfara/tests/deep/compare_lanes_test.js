@@ -90,7 +90,9 @@ function ensureFixtures() {
   if (!missing.length) return () => {};
 
   const tplEntry = idx.find(r => r && fs.existsSync(path.join(HISTORY, r.id + '.js')));
-  if (!tplEntry) throw new Error('报告库是空的，无法生成对比夹具：' + HISTORY);
+  // 干净 checkout / CI：历史报告是用户数据不入库，找不到模板时无法造夹具，
+  // 返回 null 让 main 显式 SKIP（不算 FAIL），而不是抛错把整批拖红。
+  if (!tplEntry) return null;
   const tplSrc = fs.readFileSync(path.join(HISTORY, tplEntry.id + '.js'), 'utf8');
   const m = /var\s+data\s*=\s*/.exec(tplSrc);
   if (!m) throw new Error('模板报告格式不认识：' + tplEntry.id);
@@ -210,7 +212,11 @@ function buildCompare() {
 }
 
 async function main() {
-  ensureFixtures();
+  const cleanup = ensureFixtures();
+  if (!cleanup) {
+    console.log('  SKIP  对比泳道：报告库无历史报告可当模板（干净 checkout / CI，用户数据不入库）');
+    process.exit(0);
+  }
   const built = buildCompare();
   check('打包成功返回 HTML', built.ok === true && typeof built.html === 'string', built.reason);
   if (!built.ok) { console.log(`\n结果：${passed} 通过 / ${failed} 失败`); process.exit(1); }

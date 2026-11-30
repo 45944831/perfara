@@ -17,8 +17,10 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -36,7 +38,11 @@ from backend.utils import (  # noqa: E402
     snap_fps_target,
 )
 
-NODE = r"C:\Users\user\.workbuddy\binaries\node\versions\22.22.2-6\node.exe"
+# env.sh 在 CI / 本机都导出 NODE；缺环境变量时退回 PATH / 常见固定路径，
+# 兼容直接 `python loading_algo_consistency.py` 的手动跑法。
+NODE = (os.environ.get("NODE")
+        or shutil.which("node")
+        or r"C:\Users\user\.workbuddy\binaries\node\versions\22.22.2-6\node.exe")
 PASS = 0
 FAIL = 0
 FAILED: list[str] = []

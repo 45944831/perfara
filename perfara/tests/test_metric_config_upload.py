@@ -217,14 +217,20 @@ ok = ok and isinstance(cfg.get("ios_gpu"), dict) and isinstance(cfg["ios_gpu"].g
 _record(ok, "W08 chart-configs 4 类配置齐全")
 
 print("[W10] 补丁后的 SPA 静态资源")
-code, raw = None, None
-try:
-    with urllib.request.urlopen(BASE + "/assets/index-CX8C-b2E.js", timeout=10) as resp:
-        code = resp.getcode()
-        raw = resp.read().decode("utf-8", "replace")
-except Exception as e:
-    code = -1
-_record(code == 200 and raw and "perfara-metric-config-patch-v1" in raw, "W10 main bundle 补丁已生效")
+# 干净 checkout / CI：前端 dist 不入库；缺产物时显式跳过，不算 FAIL
+_dist_assets = os.path.join(ROOT, "frontend", "dist", "assets")
+_bundle = os.path.join(_dist_assets, "index-CX8C-b2E.js")
+if not os.path.isfile(_bundle):
+    print("  SKIP  W10：SPA bundle 未入库（干净 checkout / CI，产物由外部 SPA 源码构建）")
+else:
+    code, raw = None, None
+    try:
+        with urllib.request.urlopen(BASE + "/assets/index-CX8C-b2E.js", timeout=10) as resp:
+            code = resp.getcode()
+            raw = resp.read().decode("utf-8", "replace")
+    except Exception as e:
+        code = -1
+    _record(code == 200 and raw and "perfara-metric-config-patch-v1" in raw, "W10 main bundle 补丁已生效")
 
 print()
 print(f"RESULT: {PASS} passed, {FAIL} failed")

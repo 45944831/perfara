@@ -25,7 +25,10 @@ const LIB = fs.readFileSync(path.join(REPORTS, 'library.html'), 'utf8');
 const SCHEMA = require(path.join(PROJ, '_client_src', 'app', 'src', 'metric-schema.js')).SCHEMA_VERSION;
 const TOOLS = path.join(PROJ, 'tools').replace(/\\/g, '/');
 const INJECT = path.join(PROJ, 'tools', 'inject_metric_info.py').replace(/\\/g, '/');
-const PY = 'E:/WorkBuddy1/2026-10-19-13-59-27/tools/.venv/Scripts/python.exe';
+// env.sh 导出 PY_VENV（CI 上是装好依赖的系统 Python，本机是 tools/.venv）；
+// 直接单跑本文件时退回项目内 venv，再退回 PATH 里的 python。
+const PY = process.env.PY_VENV
+  || path.join(PROJ, 'tools', '.venv', 'Scripts', 'python.exe');
 const PY_ENV = Object.assign({}, process.env, {
   PYTHONIOENCODING: 'utf-8',
   PYTHONDONTWRITEBYTECODE: '1',

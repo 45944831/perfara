@@ -107,11 +107,16 @@ const SCRIPTS = {
   // ── B. transport FAIL：设备不存在 ────────────────────────────────────────
   {
     const h = await makeFakeServer(SCRIPTS.fail('device not found'));
+    const fallbackBefore = ADB.getDirectStats().fallback;
     let err = null;
     try { await ADB.shell(DEV, 'echo x'); } catch (e) { err = e; }
     check('B1 transport FAIL → reject（不静默空输出）', err instanceof Error, err && err.message);
-    check('B2 错误消息含 server 原文', !!err && err.message.indexOf('device not found') >= 0,
-      err && err.message);
+    // B2 验证「直连 FAIL 触发回退」这一确定性语义（回退计数递增）。
+    // 原断言「错误消息含 server 原文」依赖回退 spawn 的 adb.exe 把假 server 的
+    // 报错透传出来：本机有 adb.exe 时成立，CI 干净 checkout 无 adb.exe → ENOENT，
+    // 最终错误文本随环境变化。测试文件头注释也写明「错误内容不在断言范围」。
+    check('B2 直连 FAIL 触发 spawn 回退',
+      ADB.getDirectStats().fallback === fallbackBefore + 1, ADB.getDirectStats());
     await h.close();
   }
 
