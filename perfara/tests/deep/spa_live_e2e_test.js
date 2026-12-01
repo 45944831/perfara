@@ -26,6 +26,10 @@ const PY = process.env.PY_VENV
   || path.join(REPO, 'tools', '.venv', 'Scripts', 'python.exe');
 const EDGE = require('../browser.js')();
 const SEED = path.join(PERFARA, '_seed', 'webperf.db');
+// 干净 checkout / CI：SPA dist 不入库（外部 Vue/Vite 源码构建），缺产物时
+// 后端 spa_fallback 404，整组 DOM 断言无意义。与 api_deep / adversarial 同口径：
+// 缺产物显式 SKIP，不算 FAIL，也不启动服务/浏览器。
+const SPA_INDEX = path.join(PERFARA, 'frontend', 'dist', 'index.html');
 const PORT = Number(process.env.PERFARA_TEST_PORT || 8147);
 const BASE = `http://127.0.0.1:${PORT}`;
 const UID = 'perfara123'; // 演示账号：只能看种子快照内的记录，正是新用户首启看到的形态
@@ -77,6 +81,11 @@ function startServer(tmp) {
 async function main() {
   if (!fs.existsSync(PY)) throw new Error('缺 tools/.venv：' + PY);
   if (!fs.existsSync(SEED)) throw new Error('缺种子库 perfara/_seed/webperf.db（先跑 tools/make_seed_db.py）');
+  if (!fs.existsSync(SPA_INDEX)) {
+    console.log('==== 看板 SPA 端到端结果: SKIP（前端 dist/index.html 未入库：干净 checkout / CI，产物由外部 SPA 源码构建）====');
+    process.exitCode = 0;
+    return;
+  }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara_spa_'));
   const srv = startServer(tmp);
   let browser, external, errors, pageErrors, serverErrors;

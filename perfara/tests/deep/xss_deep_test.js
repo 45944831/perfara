@@ -29,6 +29,10 @@ const PY = process.env.PY_VENV
   || path.join(REPO, 'tools', '.venv', 'Scripts', 'python.exe');
 const EDGE = require('../browser.js')();
 const REPORTS = path.join(PERFARA, 'collector', 'resources', 'reports');
+// 干净 checkout / CI：SPA dist 不入库；缺产物时看板/详情/路由全 404，
+// 这些段的 XSS 探测无意义。与 api_deep / adversarial 同口径显式 SKIP。
+// [4][5] 本地单文件报告不依赖 dist，仍照常跑。
+const SPA_INDEX = path.join(PERFARA, 'frontend', 'dist', 'index.html');
 const PORT = 8149;
 const BASE = `http://127.0.0.1:${PORT}`;
 const UID = 'xssuser';
@@ -45,6 +49,11 @@ let pass = 0, fail = 0, risks = 0;
 function check(name, cond, detail) {
   if (cond) { pass++; console.log(`  PASS  ${name}`); }
   else { fail++; console.log(`  FAIL  ${name}${detail ? '  (' + String(detail).slice(0, 220) + ')' : ''}`); }
+}
+let skips = 0;
+function skip(name, detail) {
+  skips++;
+  console.log(`  SKIP  ${name}${detail ? '  | ' + String(detail).slice(0, 200) : ''}`);
 }
 function risk(name, detail) {
   risks++;
@@ -228,39 +237,45 @@ async function main() {
       try { sessionStorage.setItem('webperf_uid', uid); } catch (_) {}
     }, UID);
 
-    console.log('\n[1] 看板列表');
-    dialogs = []; pageErrors = [];
-    const st1 = await probePage(page, BASE + '/', 'list');
-    check('[list] 无弹窗', dialogs.length === 0, dialogs.join(' | '));
-    check('[list] 无 JS 异常', pageErrors.length === 0, pageErrors[0]);
-    check('[list] 恶意应用名以纯文本呈现', st1.displayed.includes('APP<img'), st1.displayed.slice(0, 160));
-
-    console.log('\n[2] 详情页');
-    for (const tid of ids.slice(0, 2)) {
+    if (fs.existsSync(SPA_INDEX)) {
+      console.log('\n[1] 看板列表');
       dialogs = []; pageErrors = [];
-      const st = await probePage(page, `${BASE}/tests/${tid}`, `detail#${tid}`);
-      check(`[detail#${tid}] 无弹窗`, dialogs.length === 0, dialogs.join(' | '));
-      check(`[detail#${tid}] 无 JS 异常`, pageErrors.length === 0, pageErrors[0]);
-      check(`[detail#${tid}] 图表已渲染`, await page.locator('canvas').count() > 0);
-    }
+      const st1 = await probePage(page, BASE + '/', 'list');
+      check('[list] 无弹窗', dialogs.length === 0, dialogs.join(' | '));
+      check('[list] 无 JS 异常', pageErrors.length === 0, pageErrors[0]);
+      check('[list] 恶意应用名以纯文本呈现', st1.displayed.includes('APP<img'), st1.displayed.slice(0, 160));
 
-    console.log('\n[3] 其余路由');
-    for (const r of ['/tests', '/trends', '/compare', '/aliases', '/upload']) {
-      dialogs = []; pageErrors = [];
-      await probePage(page, BASE + r, r);
-      check(`[${r}] 无弹窗`, dialogs.length === 0, dialogs.join(' | '));
-      check(`[${r}] 无 JS 异常`, pageErrors.length === 0, pageErrors[0]);
-    }
+      console.log('\n[2] 详情页');
+      for (const tid of ids.slice(0, 2)) {
+        dialogs = []; pageErrors = [];
+        const st = await probePage(page, `${BASE}/tests/${tid}`, `detail#${tid}`);
+        check(`[detail#${tid}] 无弹窗`, dialogs.length === 0, dialogs.join(' | '));
+        check(`[detail#${tid}] 无 JS 异常`, pageErrors.length === 0, pageErrors[0]);
+        check(`[detail#${tid}] 图表已渲染`, await page.locator('canvas').count() > 0);
+      }
 
-    console.log('\n[3b] URL 参数注入');
-    for (const [tag, url] of [
-      ['uid-label', '/?uid=' + encodeURIComponent(X_LABEL)],
-      ['uid-device', '/login?uid=' + encodeURIComponent(X_DEV)],
-    ]) {
-      dialogs = []; pageErrors = [];
-      await probePage(page, BASE + url, tag);
-      check(`[${tag}] 无弹窗`, dialogs.length === 0, dialogs.join(' | '));
-      check(`[${tag}] 无 JS 异常`, pageErrors.length === 0, pageErrors[0]);
+      console.log('\n[3] 其余路由');
+      for (const r of ['/tests', '/trends', '/compare', '/aliases', '/upload']) {
+        dialogs = []; pageErrors = [];
+        await probePage(page, BASE + r, r);
+        check(`[${r}] 无弹窗`, dialogs.length === 0, dialogs.join(' | '));
+        check(`[${r}] 无 JS 异常`, pageErrors.length === 0, pageErrors[0]);
+      }
+
+      console.log('\n[3b] URL 参数注入');
+      for (const [tag, url] of [
+        ['uid-label', '/?uid=' + encodeURIComponent(X_LABEL)],
+        ['uid-device', '/login?uid=' + encodeURIComponent(X_DEV)],
+      ]) {
+        dialogs = []; pageErrors = [];
+        await probePage(page, BASE + url, tag);
+        check(`[${tag}] 无弹窗`, dialogs.length === 0, dialogs.join(' | '));
+        check(`[${tag}] 无 JS 异常`, pageErrors.length === 0, pageErrors[0]);
+      }
+    } else {
+      console.log('\n[1]~[3b] SPA 页面 XSS 探测');
+      skip('SPA 看板 / 详情 / 路由 / URL 参数注入段',
+        '前端 dist/index.html 未入库（干净 checkout / CI，产物由外部 SPA 源码构建）');
     }
 
     console.log('\n[4] 单文件报告 perf.html');
@@ -327,7 +342,7 @@ async function main() {
     fail++;
     console.log('  FAIL  用例执行异常: ' + e.message);
   } finally {
-    console.log(`\n==== XSS 深度探测结果: ${pass} PASS / ${fail} FAIL / ${risks} RISK ====`);
+    console.log(`\n==== XSS 深度探测结果: ${pass} PASS / ${fail} FAIL / ${skips} SKIP / ${risks} RISK ====`);
     try { if (browser) await browser.close(); } catch (_) {}
     browser = null;
     cleanup();
