@@ -26,6 +26,29 @@ const COVDIR = path.join(OUT, 'raw');
 const NODE_PATH = process.env.NODE_PATH ||
   'C:/Users/user/.workbuddy-ai/binaries/node/workspace/node_modules';
 
+// 子测试里用 `process.env.PY_VENV || tools/.venv/Scripts/python.exe` 找解释器。
+// 本工具不走 perfara/tests/env.sh，必须自己补这个变量：干净 checkout / CI 上没有
+// tools/.venv，不补就会 spawn 一个不存在的路径，子测试以未捕获 ENOENT 崩溃，
+// 看起来像「测试挂了」，其实是夹具路径没传进去。
+//
+// 必须是**绝对路径**：子测试里有 `if (!fs.existsSync(PY)) throw` 的守卫，
+// 传裸命令名（"python"）会被判定为「缺 tools/.venv」而直接抛错。
+function resolvePyVenv() {
+  const local = path.join(ROOT, 'tools', '.venv', 'Scripts', 'python.exe');
+  if (process.env.PY_VENV) return process.env.PY_VENV;
+  if (fs.existsSync(local)) return local;
+  const probe = process.platform === 'win32' ? 'python' : 'python3';
+  try {
+    const r = spawnSync(probe, ['-c', 'import sys;print(sys.executable)'], {
+      encoding: 'utf8', timeout: 20000,
+    });
+    const exe = String(r.stdout || '').trim().split('\n').pop();
+    if (exe && fs.existsSync(exe)) return exe;
+  } catch (_e) { /* 落到裸命令名，由子测试自己报错 */ }
+  return probe;
+}
+const PY_VENV = resolvePyVenv();
+
 const TESTS = [
   'perfara/tests/nav_guard_test.js',
   'perfara/tests/redaction_test.js',
@@ -50,6 +73,7 @@ function runTests() {
     NODE_PATH,
     NODE_V8_COVERAGE: COVDIR,
     PYTHONIOENCODING: 'utf-8',
+    PY_VENV,
   });
   const summary = [];
   for (const t of TESTS) {
@@ -60,7 +84,10 @@ function runTests() {
     summary.push({
       name: path.basename(t),
       code: p.status,
+      signal: p.signal || null,
       tail: lines.slice(-2).join(' ').slice(0, 160),
+      // 失败时留完整尾部，否则只剩一行 "Node.js v20.x" 无法定位
+      detail: p.status === 0 ? '' : lines.slice(-14).join('\n').slice(-1600),
     });
   }
   return summary;
@@ -413,6 +440,13 @@ function main() {
   console.log('='.repeat(76));
   for (const t of summary) {
     console.log(`  ${t.code === 0 ? 'OK  ' : 'FAIL'} ${t.name.padEnd(32)} ${t.tail}`);
+    if (t.code !== 0 && t.detail) {
+      // 失败必须能看到真正原因，否则只剩一行 Node 版本号，无法判断是环境还是回归
+      console.log('-'.repeat(76));
+      console.log(`  ↓ ${t.name} 失败详情（exit=${t.code}${t.signal ? ', signal=' + t.signal : ''}）`);
+      for (const ln of t.detail.split('\n')) console.log('    ' + ln);
+      console.log('-'.repeat(76));
+    }
   }
   console.log('-'.repeat(76));
   console.log('⚠ 口径提醒：overallPct=0 不是「没覆盖」，而是 V8 字节覆盖对文本抽取型');
