@@ -18,12 +18,15 @@ os.environ["NO_PROXY"] = "127.0.0.1,localhost"
 BASE = os.environ.get("PERFARA_BASE", "http://127.0.0.1:8019")
 HERE = os.path.dirname(os.path.abspath(__file__))
 SAMPLE = os.path.join(HERE, "fixtures", "sample_payload.json")
+# 与 backend/app.py 的 spa_fallback 同源：缺这个文件时 SPA 路由一律 404
+SPA_INDEX = os.path.join(os.path.dirname(HERE), "frontend", "dist", "index.html")
 
 DEMO = "perfara123"
 SUPER = "perfara-super-test"
 
 PASS = 0
 FAIL = 0
+SKIP = 0
 FAILED = []
 
 
@@ -36,6 +39,13 @@ def _record(ok, name, code, expect, extra=""):
         FAIL += 1
         FAILED.append(name)
         print(f"  FAIL  {name}  got={code} expect={expect}  {extra}")
+
+
+def _skip(name, why):
+    """产物不在库（干净 checkout / CI）时记 SKIP：不伪装 PASS，也不硬失败。"""
+    global SKIP
+    SKIP += 1
+    print(f"  SKIP  {name}  |  {why}")
 
 
 def call(method, path, name, expect, headers=None, body=None, want_json=True):
@@ -200,9 +210,14 @@ def main():
     call("POST", f"/api/admin/reparse?uid={DEMO}&limit=1000000000000000000000", "T39 reparse overflow limit->422", 422)
 
     # ---------- SPA fallback ----------
+    # 干净 checkout / CI 不含 perfara/frontend/dist（SPA 源码在库外，见 frontend/BUILD.md），
+    # 后端 spa_fallback 找不到 index.html 就返回 404 —— 这是产物缺失，不是回归。
     print("[spa]")
-    c, _, raw = call("GET", "/some/unknown/route", "T40 spa fallback->200", 200, want_json=False)
-    _record(b"<" in raw[:200] and b"html" in raw[:400].lower(), "T40b spa serves html", c, 200)
+    if os.path.isfile(SPA_INDEX):
+        c, _, raw = call("GET", "/some/unknown/route", "T40 spa fallback->200", 200, want_json=False)
+        _record(b"<" in raw[:200] and b"html" in raw[:400].lower(), "T40b spa serves html", c, 200)
+    else:
+        _skip("T40/T40b SPA fallback", "前端 dist/index.html 未入库（干净 checkout / CI）")
     call("GET", "/api/does-not-exist", "T41 unknown /api->404", 404)
 
     # ================= 写路径（临时库） =================
@@ -254,7 +269,7 @@ def main():
         call("GET", f"/api/tests/{new_id}?uid={SUPER}", "W10 deleted->404", 404)
 
     print()
-    print(f"==== RESULT: {PASS} PASS / {FAIL} FAIL ====")
+    print(f"==== RESULT: {PASS} PASS / {FAIL} FAIL / {SKIP} SKIP ====")
     if FAILED:
         print("FAILED:", ", ".join(FAILED))
     return 1 if FAIL else 0

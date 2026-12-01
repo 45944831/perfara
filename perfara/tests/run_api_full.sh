@@ -8,9 +8,33 @@ PY="$PY_VENV"              # 要 sqlalchemy/uvicorn，用项目内 venv
 # T-01/T-04/D-02：perfara/data/webperf.db 含本机真实数据且不入库（干净 checkout 必缺），
 # 原先 cp 失败被 set -uo pipefail 吞掉 → 服务在空库上跑出假绿/假红。
 # 优先保留本机开发库；缺失时退回已入库的脱敏种子库，并对 cp 失败硬退出。
-SEEDDB="perfara/data/webperf.db"
-[ -f "$SEEDDB" ] || { SEEDDB="perfara/_seed/webperf.db"; echo "[夹具] 本机开发库不存在，改用入库种子库 $SEEDDB"; }
-[ -f "$SEEDDB" ] || { echo "缺少 API 夹具库：$SEEDDB" >&2; exit 1; }
+#
+# 2026-12-01 补：只看「文件存在」不够。干净 checkout 上别的测试会先把 data/webperf.db
+# 创建成空库（backend/paths.py 的 seed_database 找不到随包种子时返回 False，SQLAlchemy
+# 随后建出空表），于是回退分支永不触发，T06b/T08b/T13b/T20/T24 在空库上全红。
+# 现在改为按「test_runs 有数据」判定可用性，空库直接跳过。
+count_runs() {
+  "$PY" - "$1" <<'PYCODE' 2>/dev/null
+import sqlite3, sys
+try:
+    c = sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True)
+    print(c.execute('select count(*) from test_runs').fetchone()[0])
+except Exception:
+    print(-1)
+PYCODE
+}
+SEEDDB=""
+for cand in perfara/data/webperf.db perfara/_seed/webperf.db; do
+  [ -f "$cand" ] || { echo "[夹具] 不存在：$cand"; continue; }
+  n="$(count_runs "$cand")"
+  if [ "${n:-0}" -gt 0 ] 2>/dev/null; then
+    SEEDDB="$cand"
+    echo "[夹具] 选用 $cand（test_runs=$n）"
+    break
+  fi
+  echo "[夹具] 跳过 $cand（无数据：test_runs=${n:-?}）"
+done
+[ -n "$SEEDDB" ] || { echo "缺少可用的 API 夹具库（data/ 与 _seed/ 均无数据）" >&2; exit 1; }
 TMPDB=$(mktemp -d)/webperf.db
 cp "$SEEDDB" "$TMPDB" || { echo "复制夹具库失败：$SEEDDB -> $TMPDB" >&2; exit 1; }
 echo "[临时库] $TMPDB（源 $SEEDDB）"
