@@ -6,7 +6,7 @@ SHA-256 / 体积校验，防止打包时静默缺件或混入旧版引擎。
 """
 WEAKNET = {
     'rel': 'collector/resources/weaknet/WeakNet.exe',
-    'version': '1.1.19',
-    'size': 10862736,
-    'sha256': '8b23f552cbf8a5343cda2b638f08d3c560973c333f451e3fc4f992040eb5cc09',
+    'version': '1.1.22',
+    'size': 10911325,
+    'sha256': '91569f6f6ca9d67753d5cfe6f114e39dd6506e39a0c2c6ef16558c38b8b303c9',
 }
