@@ -150,7 +150,10 @@ def upload(payload, name, expect=200):
 def get(path, name, expect=200):
     code, j = call("GET", path)
     _record(code == expect, name, f"code={code}")
-    return j if code == expect else Noneprint("[W01-W03] android 上传带 metricConfig(fps/cpu 移除)")
+    return j if code == expect else None
+
+
+print("[W01-W03] android 上传带 metricConfig(fps/cpu 移除)")
 p1 = mk_android()
 p1["metricConfig"] = {"fps": False, "cpu": False, "mem": True, "net": True, "gpu": True, "temp": True, "battery": True}
 r1 = upload(p1, "W01 upload android+mc -> 200")

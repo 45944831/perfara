@@ -1,3 +1,15 @@
 # 便携版构建产物（200MB+）不入库，统一通过 GitHub Releases 分发
 # 历史遗留的 Git LFS 追踪规则已移除（2026-10-21）
 release/*.zip -text
+
+# 换行策略（H-2）：仓库内一律 LF，避免 core.autocrlf 的机器差异导致
+# 正则硬编码 \n 的测试在 Windows 上失效（2026-11 就踩过这个坑）。
+# 入库 blob 本来就是 LF，此规则只约束今后新增/重新检出的文件，不产生历史 diff。
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.zip -text
+*.db -text
+*.png -text
+*.ico -text
+*.exe -text

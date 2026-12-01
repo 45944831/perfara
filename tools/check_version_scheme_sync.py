@@ -24,6 +24,7 @@ PY_SRC = os.path.join(HERE, 'version_scheme.py')
 JS_SRC = os.path.join(ROOT, '_client_src', 'app', 'src', 'version-scheme.js')
 APP_VER_SRC = os.path.join(ROOT, '_client_src', 'app', 'src', 'app-version.js')
 VER_TXT = os.path.join(ROOT, 'perfara', 'collector', 'resources', 'version.txt')
+BACKEND_VER_SRC = os.path.join(ROOT, 'perfara', 'backend', 'version.py')
 
 PASS = 0
 FAIL = 0
@@ -92,19 +93,31 @@ def main():
     check('两段式历史 tag 两侧都不解析为合法版本',
           vs.parse_version('v2026.1') is None and vs.parse_version('v2026.10') is None)
 
-    # 源码常量 / 包内标识必须一致：--app-version=X.Y 只写 version.txt，
-    # 漏改源码常量会让标题、更新检查与包内版本漂移。
-    if os.path.isfile(APP_VER_SRC) and os.path.isfile(VER_TXT):
-        with open(APP_VER_SRC, encoding='utf-8') as f:
-            app_js = f.read()
-        with open(VER_TXT, encoding='utf-8') as f:
-            ver_txt = f.read().strip()
-        m = re.search(r"APP_VERSION\s*:\s*'([^']+)'", app_js)
-        app_ver = m.group(1) if m else None
+    # 三处版本口径必须一致（P0-2）：
+    #   · APP_VERSION（客户端显示 / 更新检查）
+    #   · backend/version.py（/api/health 返回、launcher 探活）
+    #   · version.txt（打包时写入的包外标识，可能不在干净 checkout 里）
+    # 任一漂移都必须 FAIL，否则运维侧从健康接口读到的版本号是假的。
+    def _read_ver(path, pattern):
+        if not os.path.isfile(path):
+            return None, False
+        with open(path, encoding='utf-8') as f:
+            m = re.search(pattern, f.read())
+        return (m.group(1) if m else None), True
+
+    app_ver, app_ok = _read_ver(APP_VER_SRC, r"APP_VERSION\s*:\s*'([^']+)'")
+    backend_ver, backend_ok = _read_ver(BACKEND_VER_SRC, r"^__version__\s*=\s*['\"]([^'\"]+)['\"]")
+    ver_txt, txt_ok = _read_ver(VER_TXT, r'^\s*([^\s]+)\s*$')
+
+    check('APP_VERSION 可解析', bool(app_ver), 'js=%r' % app_ver)
+    check('backend/version.py 与 APP_VERSION 一致',
+          bool(app_ver) and backend_ver == app_ver,
+          'backend=%r app=%r' % (backend_ver, app_ver))
+    if txt_ok:
         check('APP_VERSION 与包内 version.txt 一致',
               bool(app_ver) and app_ver == ver_txt, 'js=%r txt=%r' % (app_ver, ver_txt))
     else:
-        print('  SKIP APP_VERSION / version.txt 一致性（文件缺失）')
+        print('  SKIP APP_VERSION / version.txt 一致性（version.txt 未入库，干净 checkout 正常）')
 
     print('RESULT: %d passed, %d failed' % (PASS, FAIL))
     return 1 if FAIL else 0

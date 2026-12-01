@@ -23,6 +23,7 @@ def list_projects(
     db: Session = Depends(get_db),
     uid: str = Depends(require_uid),
 ):
+    """分页列出当前 UID 可见的项目。"""
     if is_super_uid(uid):
         query = db.query(Project)
     elif is_demo_perfara_uid(uid):
@@ -67,6 +68,7 @@ def projects_with_latest_info(
     db: Session = Depends(get_db),
     uid: str = Depends(require_uid),
 ):
+    """返回项目及其最近一次采集信息。"""
     if is_super_uid(uid):
         projects = db.query(Project).all()
     elif is_demo_perfara_uid(uid):
@@ -125,6 +127,7 @@ def list_project_infos(
     db: Session = Depends(get_db),
     uid: str = Depends(require_uid),
 ):
+    """列出项目维度的聚合信息。"""
     if not is_super_uid(uid):
         if is_demo_perfara_uid(uid):
             allowed = (

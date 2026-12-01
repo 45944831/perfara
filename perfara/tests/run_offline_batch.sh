@@ -130,6 +130,23 @@ run_node "i18n_layout"          i18n_layout_test.js
 run_node "android_start_ux"     e2e_metric_config/run_android_start_ux_test.js
 # pc_realdevice：直接驱动内置 Python 采本机进程（12 秒），验字段完整性与「读不到折成 null」
 run_node "pc_realdevice"        realdevice/pc_realdevice_test.js
+# preflight_breaker：纯逻辑（熔断状态机），不需要真机；原来挂在真机批次导致 CI 从不执行
+run_node "preflight_breaker"    realdevice/preflight_breaker_test.js
+# S-5：局域网 token 鉴权（本机放行 / 远程需 token），含域名伪装绕过回归
+run_py "lan_guard"              perfara/tests/lan_guard_test.py
+# T-1：主进程崩溃留痕（含路径/序列号脱敏），纯 fs 单测
+run_node "crash_log"            crash_log_test.js
+# Q-3：SPA patch 脚本 hash / 结构守卫（dist 不入库，CI 只能静态验证）
+run_node "patch_spa_static"     patch_spa_static_test.js
+# Q-4：parsers 纯函数表驱动（category 来源/冲突 + 非有限数递归清洗）
+# 需要 sqlalchemy，必须用装了依赖的 venv（$PY 是裸系统 Python）。
+echo "============================================================"
+echo ">>> [parser_table] (venv python)"
+echo "============================================================"
+"$PY_VENV" perfara/tests/parser_table_test.py > "$RUNLOG" 2>&1
+_code=$?
+tail -20 "$RUNLOG"
+_emit "parser_table" "$_code"
 
 rm -f "$RUNLOG"
 if [ ${#FAILED[@]} -gt 0 ]; then

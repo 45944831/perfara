@@ -9,11 +9,10 @@ from typing import Optional, List, Dict, Any
 from datetime import datetime
 from .models import TestRun, Project, ProjectAlias, MetricBlob
 import json
-from typing import Tuple
-import hashlib
 
 
 class ProjectOut(BaseModel):
+    """项目列表/详情的输出模型。"""
     id: int
     display_name: Optional[str]
     package_name: Optional[str]
@@ -29,6 +28,7 @@ class ProjectOut(BaseModel):
             orm_mode = True
     @classmethod
     def from_model(cls, m: Project):
+        """该字段的校验与归一化规则。"""
         # Fallback display: prefer display_name, else app_name, else package_name
         name = getattr(m, "display_name", None) or getattr(m, "app_name", None) or getattr(m, "package_name", None) or "未命名项目"
         base = dict(
@@ -46,6 +46,7 @@ class ProjectOut(BaseModel):
 
 
 class TestRunOut(BaseModel):
+    """测试记录列表的输出模型。"""
     id: int
     project_id: int
     category: str
@@ -71,6 +72,7 @@ class TestRunOut(BaseModel):
 
     @classmethod
     def from_model(cls, t: TestRun):
+        """该字段的校验与归一化规则。"""
         raw_summary = None
         try:
             if isinstance(t.summary, str) and t.summary.strip():
@@ -115,17 +117,20 @@ def _loads_dict_or_none(raw: Any) -> Optional[dict]:
 
 
 class MetricBlobOut(BaseModel):
+    """指标载荷的输出模型。"""
     id: int
     content: Dict[str, Any]
 
     @classmethod
     def from_orm_with_json(cls, blob: MetricBlob):
+        """该字段的校验与归一化规则。"""
         # content 是自由文本列，历史脏数据或打包脱敏改坏的 JSON 都可能落在这里；
         # 此前直接 json.loads，一条坏 blob 就让详情页整页 500。
         return cls(id=blob.id, content=_loads_dict_or_none(blob.content) or {})
 
 
 class TestRunDetailOut(BaseModel):
+    """测试详情（含指标与解析结果）的输出模型。"""
     id: int
     project: ProjectOut
     test: TestRunOut
@@ -134,6 +139,7 @@ class TestRunDetailOut(BaseModel):
 
     @classmethod
     def from_orm_and_blobs(cls, test: TestRun, blobs: List[MetricBlob]):
+        """该字段的校验与归一化规则。"""
         base = {
             "id": test.id,
             "project": ProjectOut.from_model(test.project),
@@ -147,12 +153,14 @@ class TestRunDetailOut(BaseModel):
 
 
 class ProjectAliasIn(BaseModel):
+    """创建/更新项目别名的输入模型。"""
     package_name: Optional[str] = None
     app_name: Optional[str] = None
     display_name: str
 
 
 class ProjectAliasOut(BaseModel):
+    """ProjectAliasOut 的对外契约。"""
     id: int
     package_name: Optional[str]
     app_name: Optional[str]
@@ -166,6 +174,7 @@ class ProjectAliasOut(BaseModel):
 
     @classmethod
     def from_model(cls, m: ProjectAlias):
+        """该字段的校验与归一化规则。"""
         base = dict(
             id=m.id,
             package_name=getattr(m, "package_name", None),
@@ -178,6 +187,7 @@ class ProjectAliasOut(BaseModel):
 
 
 class ParsedInfoOut(BaseModel):
+    """ParsedInfoOut 的对外契约。"""
     id: int
     project_id: int
     test_run_id: int
@@ -190,6 +200,7 @@ class ParsedInfoOut(BaseModel):
 
     @classmethod
     def from_row(cls, row: Any):
+        """该字段的校验与归一化规则。"""
         # row is ORM object with attributes matching columns
         summary = None
         try:
@@ -214,11 +225,13 @@ class ParsedInfoOut(BaseModel):
 
 
 class ProjectWithInfoOut(BaseModel):
+    """ProjectWithInfoOut 的对外契约。"""
     project: ProjectOut
     latest_info: Optional[ParsedInfoOut]
 
 
 class PagedTestRuns(BaseModel):
+    """PagedTestRuns 的对外契约。"""
     items: List[TestRunOut]
     total: int
     page: int
@@ -232,6 +245,7 @@ class TestLabelPatch(BaseModel):
 
 
 class TrendPointOut(BaseModel):
+    """趋势图单个数据点。"""
     id: int
     started_at: datetime
     means: Dict[str, Any]

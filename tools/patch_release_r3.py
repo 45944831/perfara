@@ -56,7 +56,7 @@ PAIRS_201 = [
     ("的 `Perfara_Portable_20261021_r2.zip`（已剔除数据库，210.5 MB）：",
      f"的 `{R3['name']}`（已剔除数据库，210.5 MB）："),
     ("> **请使用 [v2026.10.21](https://github.com/45944831/perfara/releases/tag/v2026.10.21)（r2 资产）**，本版本不再提供下载。",
-     f"> **请使用 [v2026.10.21](https://github.com/45944831/perfara/releases/tag/v2026.10.21)（r3 资产）**，本版本不再提供下载。"),
+     "> **请使用 [v2026.10.21](https://github.com/45944831/perfara/releases/tag/v2026.10.21)（r3 资产）**，本版本不再提供下载。"),
 ]
 
 TARGETS = {

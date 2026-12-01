@@ -19,6 +19,10 @@ engine = create_engine(
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
+# D-1：数据库结构版本。新增结构性迁移时 +1（加列/加表/改索引都算），
+# 纯数据修复不算。与采集侧 SCHEMA_VERSION 是两套概念，不要联动。
+SCHEMA_VERSION = 1
+
 
 def new_share_token() -> str:
     """公开分享令牌：120 bit 随机数，前缀 t 用于区分历史 md5(id) 令牌。
@@ -49,6 +53,7 @@ def _sqlite_pragma(dbapi_conn, _connection_record):
 
 
 def get_db():
+    """FastAPI 依赖：每条请求一个 Session，结束或异常时都关闭。"""
     db = SessionLocal()
     try:
         yield db
@@ -195,6 +200,16 @@ def ensure_sqlite_migrations():
                 )
                 """
             )
+        # D-1：记录迁移版本。SQLite 原生 PRAGMA user_version 存在数据库头里，
+        # 无需额外表、随库备份/拷贝一起走；健康检查（/api/health）会把它上报。
+        # 只在所有 DDL 成功完成后推进，避免半迁移库被标记成新版本。
+        try:
+            cur.execute("PRAGMA user_version")
+            current = int(cur.fetchone()[0] or 0)
+            if current < SCHEMA_VERSION:
+                cur.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
+        except Exception:
+            pass
         conn.commit()
         conn.close()
     except Exception:

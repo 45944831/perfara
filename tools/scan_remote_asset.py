@@ -3,10 +3,8 @@
 原理：zip 的中央目录在文件尾部，先用 Range 取尾部解析出条目偏移，
 再只取目标条目的压缩字节解压。220MB 的包只需拉几 KB。
 """
-import io
 import json
 import os
-import re
 import struct
 import sys
 import urllib.request

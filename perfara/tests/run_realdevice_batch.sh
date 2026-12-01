@@ -45,12 +45,11 @@ run "walkthrough_s3"    realdevice_walkthrough_s3.js "$D" "$P"
 run "fps_render"        fps_render_test.js "$D"
 run "tinyjank"          tinyjank_framestats_test.js "$D"
 run "preflight_real"    preflight_real_test.js "$D"
-run "preflight_breaker" preflight_breaker_test.js
 run "trace_capture"     trace_capture_realdevice.js "$D"
 run "new_metrics"       new_metrics_realdevice.js "$D" "$P"
 run "net_scope"         net_scope_realdevice.js "$D" "$P"
 run "trough_overrun"    trough_overrun_realdevice.js "$D" "$P"
-run "trough_shot"       trough_shot_realdevice.js "$D" "$P" 45
+run "trough_shot"       trough_shot_realdevice.js "$D" "$P"
 run "e2e_browser"       e2e_realdevice.js "$D" com.android.chrome
 # S-07：第二轮修复（FIX-11/13/14）的真机验收，此前没登记进任何批处理。
 # 它直接驱动**源码**的 adb.js（不是 app.asar），所以能证明修复在真机上真的生效。

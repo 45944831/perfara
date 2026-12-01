@@ -145,6 +145,8 @@ run_py   "db_recovery"          perfara/tests/deep/db_recovery_test.py
 run_py   "package_lifecycle"    perfara/tests/deep/package_lifecycle_test.py
 # UAT 核心旅程的可自动化部分（报告生成 → 图表 → 报告库 → 脱敏分享）
 run_node "uat_workflow"         ../deep/uat_workflow_test.js
+# E-3：backend 文档覆盖率棘轮（只许升不许降）
+run_py   "docstring_floor"      perfara/tests/deep/docstring_floor_test.py
 
 echo
 echo "==================== 汇总 ===================="

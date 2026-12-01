@@ -156,6 +156,7 @@ def _meter_request_body(request: Request) -> None:
     total = 0
 
     async def metered_receive():
+        """带字节计数的请求体读取，防止超限请求撑爆内存。"""
         nonlocal total
         message = await original()
         if message.get("type") == "http.request":

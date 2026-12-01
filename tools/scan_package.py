@@ -11,7 +11,6 @@
 
 退出码：0 = 干净；1 = 有命中；2 = 参数错误。
 """
-import io
 import os
 import sys
 import tempfile

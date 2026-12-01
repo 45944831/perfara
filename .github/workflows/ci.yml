@@ -15,6 +15,12 @@ env:
   PYTHONIOENCODING: utf-8
   PYTHONUTF8: '1'
 
+# H-5：同一分支连续 push 时取消旧 run，避免三个 job 的各两分钟 npm ci / pip install
+# 叠加排队；PR 的并发也按 ref 分组，互不干扰。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   regression:
     if: github.event_name != 'schedule'
@@ -45,6 +51,14 @@ jobs:
       - name: Install Python dependencies (locked)
         run: python -m pip install -r perfara/requirements.lock
 
+      # E-1：静态检查基线。只查自有源码与 tools，规则集见 pyproject.toml；
+      # ruff 单独装（不进 requirements，避免发布包多一个无关依赖）。
+      - name: Install ruff
+        run: python -m pip install ruff
+
+      - name: Ruff (F/E9/E7 baseline)
+        run: python -m ruff check perfara/backend perfara/serve.py perfara/launcher.py tools
+
       # D-02：报告目录的 echarts.min.js 不入 git，但报告页与 UI 测试以相对路径加载它。
       # 从 npm ci 的安装产物复制到位（与本机 build_app.py 的前置条件一致），不入库。
       - name: Provision report assets
@@ -59,6 +73,26 @@ jobs:
           python tools/check_redaction_sync.py
           python tools/check_requirements_sync.py
           python tools/dependency_audit.py
+
+      # S-1：每周用公开漏洞库比对锁定版本。上方的 dependency_audit 是离线的
+      # （许可证白名单 + SBOM），查不到 CVE；这一步联网，但要遵守两条纪律：
+      #   ① continue-on-error：新 CVE 披露不该让每个 PR 变红，只留可追踪记录；
+      #   ② 只审计 lock 里的直接依赖，避免传递依赖误报淹没信号。
+      - name: CVE audit (Python, advisory only)
+        continue-on-error: true
+        run: |
+          python -m pip install pip-audit
+          python -m pip_audit -r perfara/requirements.lock --desc
+
+      - name: CVE audit (npm, advisory only)
+        continue-on-error: true
+        working-directory: _client_src/app
+        run: npm audit --omit=dev --audit-level=high
+
+      # P0-3：发布闸门的打包前段也必须每次提交都过，否则闸门本身会腐烂。
+      # 这里只跑 --pre（静态守卫 + BUILD_MANIFEST）；脱敏段的 --post 需要真实 zip。
+      - name: Release gate (preflight)
+        run: python tools/release_gate.py --pre perfara
 
       # T-03：asar 不入库，若直接跑 check_asar_sync 会恒 SKIP。
       # 先在临时目录从当前源码构建一份 asar，再用 --require-asar 逐文件比对，

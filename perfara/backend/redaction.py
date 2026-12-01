@@ -17,7 +17,7 @@
     project.app_name / display_name -> 示例应用
 """
 
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, List, Tuple
 
 REDACTED_ID = "已脱敏"
 REDACTED_PACKAGE = "com.example.app"

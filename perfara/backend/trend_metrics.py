@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional
 
 
 def _max_numeric_series(arr: Any) -> Optional[float]:
+    """取多条数值序列的逐点最大值，用于趋势图包络。"""
     if not isinstance(arr, list) or not arr:
         return None
     nums = []
@@ -26,6 +27,7 @@ def peaks_from_blob_content(content: Dict[str, Any], category: str) -> Dict[str,
     cat = (category or "").lower()
 
     def m(key: str) -> Optional[float]:
+        """m 的对外契约。"""
         return _max_numeric_series(series.get(key))
 
     if cat == "android":
@@ -58,6 +60,7 @@ def peaks_from_blob_content(content: Dict[str, Any], category: str) -> Dict[str,
 
 
 def parse_summary_dict(raw: Any) -> Dict[str, Any]:
+    """把 summary 字段解析为字典，容错历史字符串格式。"""
     if raw is None:
         return {}
     if isinstance(raw, dict):

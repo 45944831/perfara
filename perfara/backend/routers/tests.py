@@ -34,6 +34,7 @@ def list_tests(
     db: Session = Depends(get_db),
     uid: str = Depends(require_uid),
 ):
+    """分页列出当前 UID 的测试记录，支持按项目/标签过滤。"""
     query = _filter_test_runs_by_uid(db.query(TestRun), db, uid)
     if project_id is not None:
         query = query.filter(TestRun.project_id == project_id)
@@ -235,6 +236,7 @@ def get_test_detail(
     testid: Optional[str] = Query(None),
     uid: Optional[str] = Depends(resolve_uid),
 ):
+    """返回单条测试的完整指标与解析结果。"""
     test = db.query(TestRun).filter(TestRun.id == test_id).first()
     if not test:
         raise HTTPException(status_code=404, detail="Test not found")
@@ -301,6 +303,7 @@ def patch_test_label(
     db: Session = Depends(get_db),
     uid: str = Depends(require_uid),
 ):
+    """修改测试标签；仅 owner 可执行。"""
     if is_demo_perfara_uid(uid):
         raise HTTPException(
             status_code=403,
@@ -323,6 +326,7 @@ def delete_test(
     db: Session = Depends(get_db),
     uid: str = Depends(require_uid),
 ):
+    """删除单条测试及其关联指标；仅 owner 可执行。"""
     if is_demo_perfara_uid(uid):
         raise HTTPException(
             status_code=403,

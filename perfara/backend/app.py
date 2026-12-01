@@ -14,7 +14,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .database import Base, engine
+from .database import Base, engine, ensure_sqlite_migrations
 from .paths import APP_ROOT, resource
 from .version import __version__
 from .logging_setup import setup_logging
@@ -28,6 +28,9 @@ _log_file = setup_logging(str(APP_ROOT))
 logging.getLogger(__name__).info("Logging initialized at %s", _log_file)
 
 Base.metadata.create_all(bind=engine)
+# D-1：database.py 导入时的迁移发生在建表之前，全新库上 ALTER TABLE 会因表不存在
+# 整段被吞；建表后再跑一次（幂等），才能给新库正确写入 PRAGMA user_version。
+ensure_sqlite_migrations()
 
 app = FastAPI(title="Web Performance Dashboard API", version=__version__)
 
@@ -56,6 +59,11 @@ app.add_middleware(
 # 本机访问收益有限，但 --host 0.0.0.0 局域网部署时差别明显；
 # minimum_size 过滤掉小响应，已压缩资源（png/zip）不会被重复压缩。
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+# S-5：局域网访问守卫。本机访问永远放行（不影响采集端与全部本地测试）；
+# 非本机必须带启动器打印的 token。token 为空时拒绝所有远程请求。
+from . import lan_guard as _lan_guard  # noqa: E402
+_lan_guard.install(app)
 
 
 # ── router 注册（顺序与原单体一致，勿调整）────────────────────────────────────
@@ -101,6 +109,7 @@ try:
             """Vite 产物名带内容哈希，可长期缓存。"""
 
             async def get_response(self, path, scope):
+                """给带哈希的 Vite 资源加 immutable 长缓存头。"""
                 resp = await super().get_response(path, scope)
                 resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
                 return resp
@@ -126,6 +135,7 @@ def _static_response(path: str) -> FileResponse:
 
 @app.get("/{full_path:path}", include_in_schema=False)
 def spa_fallback(full_path: str):
+    """SPA 路由回退；API 与 /ads 路径不接管，避免掩盖真实 404。"""
     # Never hijack API routes or /ads (served by StaticFiles mount)
     if full_path.startswith("api"):
         raise HTTPException(status_code=404, detail="Not Found")

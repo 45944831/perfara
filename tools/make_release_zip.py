@@ -37,6 +37,9 @@ from version_scheme import (  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_VERSION_JS = os.path.join(ROOT, '_client_src', 'app', 'src', 'app-version.js')
 APP_VERSION_RE = re.compile(r"(APP_VERSION\s*:\s*')([^']*)(')")
+# P0-2：后端 /api/health 返回的版本号也必须在发版时同步，否则永远显示 0.1.0
+BACKEND_VERSION_PY = os.path.join(ROOT, 'perfara', 'backend', 'version.py')
+BACKEND_VERSION_RE = re.compile(r"^(__version__\s*=\s*['\"])([^'\"]*)(['\"])", re.M)
 
 # 完整便携版里这些是运行期产生的日志/缓存/数据，不进发布包
 SKIP_SUFFIX = {
@@ -276,6 +279,25 @@ def write_source_app_version(ver):
         f.write(new_text)
 
 
+def write_backend_version(ver):
+    """同步 backend/version.py，让 /api/health 与包内版本一致（P0-2）。
+
+    与 write_source_app_version 对称：--app-version=next 递增、--app-version=X.Y
+    补发都要写；不写的话健康接口永远返回旧值，启动器探活/运维排查会误判。
+    """
+    try:
+        with open(BACKEND_VERSION_PY, encoding='utf-8', newline='') as f:
+            text = f.read()
+    except OSError as e:
+        sys.exit(f'  错误：读不到后端版本常量 {BACKEND_VERSION_PY}: {e}')
+    new_text, n = BACKEND_VERSION_RE.subn(
+        lambda m: m.group(1) + ver + m.group(3), text, count=1)
+    if n != 1:
+        sys.exit('  错误：backend/version.py 版本常量替换失败，已中止')
+    with open(BACKEND_VERSION_PY, 'w', encoding='utf-8', newline='') as f:
+        f.write(new_text)
+
+
 def check_reports_assets(src):
     """白名单是「放行清单」，名字写错就会把交付资源一起挡掉（页面直接 404）。
     打包前先确认这几个文件真的在，缺一个就中止，别等用户打开报告页才发现。"""
@@ -342,6 +364,17 @@ def main():
         with open(vf, 'w', encoding='utf-8') as f:
             f.write(app_ver + '\n')
         print(f'  写入版本标识: {vf} -> {app_ver}')
+        write_backend_version(app_ver)
+        print(f'  写入后端健康版本: {BACKEND_VERSION_PY} -> {app_ver}')
+    if mode == 'full':
+        # P0-3：统一发布闸门打包前段（静态守卫 + 依赖审计 + BUILD_MANIFEST）。
+        # 必须在版本写入之后：--app-version=next 会先改 app-version.js / version.txt /
+        # backend/version.py，提前跑守卫会因三处暂不一致而误报。
+        # 任一守卫失败即中止，不再出现「CI 绿但发版漏跑脱敏」的缺口。
+        import release_gate
+        rc = release_gate.preflight(src)
+        if rc:
+            sys.exit('  错误：发布闸门（打包前）未通过，已中止打包')
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         n, total, skipped, skipped_bytes = add(zf, src, mode)
     size = os.path.getsize(out)

@@ -180,6 +180,7 @@ def filter_perf_items_for_raw(
 
 
 def parse_timestamp(value: Any) -> datetime:
+    """解析上传数据中的时间戳，兼容秒/毫秒与历史格式。"""
     # Accept iso string or epoch seconds/ms
     if value is None:
         return datetime.utcnow()
@@ -197,6 +198,7 @@ def parse_timestamp(value: Any) -> datetime:
 
 
 def normalize_device(payload: Dict[str, Any]) -> str:
+    """归一化设备字段，统一平台与机型标识。"""
     device = payload.get("device") or {}
     if isinstance(device, dict):
         # device.name 同样来自开放入口，可能是 dict/list；直接入库会撞上
@@ -208,11 +210,13 @@ def normalize_device(payload: Dict[str, Any]) -> str:
 
 
 def _ensure(cond: bool, field: str, msg: str = "invalid_schema"):
+    """断言条件成立，否则抛出带字段路径的 400。"""
     if not cond:
         raise HTTPException(status_code=400, detail={"code": "invalid_schema", "field": field, "message": msg})
 
 
 def _avg(values: List[Any]) -> float:
+    """求数值列表均值，空列表返回 None。"""
     nums = [v for v in values if isinstance(v, (int, float))]
     return (sum(nums) / len(nums)) if nums else None
 
@@ -229,6 +233,7 @@ def _fps_summary_fields(values: List[Any]) -> Dict[str, Any]:
 
 
 def validate_schema_and_get_category(payload: Dict[str, Any]) -> str:
+    """校验上传 payload 的 schema 并返回 category（device 优先于 root）。"""
     _ensure(isinstance(payload, dict), "root", "payload must be object")
     device = payload.get("device")
     _ensure(isinstance(device, dict), "device", "device must be object")

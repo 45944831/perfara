@@ -122,6 +122,10 @@ _client_src/app/reports/
 # 批量测试的原始输出：含真机机型/包名的报告截图，只在本地留档
 perfara/tests/_run_out/
 
+# 发布闸门生成的源码 hash 清单 / SBOM：打包时写入，随包分发，不入库
+perfara/BUILD_MANIFEST.json
+perfara/SBOM.json
+
 # ── 发布期临时产物（修复效果图等，不入库）──────────────────────────────────
 release/修复效果图_*/
 # 清理记录：本地运维日志，逐项写着本机路径与被删包信息，不属于源码

@@ -30,6 +30,7 @@ ROOT = os.path.dirname(HERE)
 REQ = os.path.join(ROOT, 'perfara', 'requirements.txt')
 LOCK = os.path.join(ROOT, 'perfara', 'requirements.lock')
 NPM_LOCK = os.path.join(ROOT, '_client_src', 'app', 'package-lock.json')
+FULL_LOCK = os.path.join(ROOT, 'perfara', 'requirements.full.lock')
 OUT_DIR = os.path.join(ROOT, 'perfara', 'tests', '_run_out', 'security')
 OUT = os.path.join(OUT_DIR, 'sbom.json')
 
@@ -202,6 +203,25 @@ def main():
 
     ranges = parse_ranges(REQ)
     locked = parse_lock(LOCK)
+
+    # S-3：全量 lock（直接 + 传递依赖）也纳入审计。
+    # CI 不强制安装它（Python 3.11 vs 3.13 的二进制 wheel 版本可能不同），
+    # 但它记录的版本必须与直接依赖 lock 一致、且仍落在兼容区间，防止快照腐烂。
+    if os.path.isfile(FULL_LOCK):
+        full = parse_lock(FULL_LOCK)
+        record('full.lock 覆盖 requirements.lock 全部直接依赖',
+               all(name in full for name in locked),
+               '缺失=%s' % sorted(set(locked) - set(full)))
+        for name in sorted(set(locked) & set(full)):
+            record('full.lock 的 %s 与 lock 一致' % name,
+                   full[name] == locked[name],
+                   'full=%s lock=%s' % (full[name], locked[name]))
+            if name in ranges:
+                record('full.lock 的 %s 落在兼容区间内' % name,
+                       satisfies(full[name], ranges[name]))
+    else:
+        record('全量依赖快照 requirements.full.lock 存在', False, FULL_LOCK)
+
     with open(NPM_LOCK, encoding='utf-8') as f:
         npm = json.load(f)
 

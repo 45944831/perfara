@@ -42,6 +42,8 @@ BUDGET = {
     "_client_src/app/src/adb.js": 32,
     "_client_src/app/src/app-labels.js": 2,
     "_client_src/app/src/collector.js": 4,
+    # T-1 崩溃留痕：文件滚动的单点兜底（已合并为 1 处，其余失败都写日志）
+    "_client_src/app/src/crash-log.js": 1,
     "_client_src/app/src/ios-collector.js": 5,
     "_client_src/app/src/ios-gpu-collector.js": 5,
     "_client_src/app/src/ios-logger.js": 4,

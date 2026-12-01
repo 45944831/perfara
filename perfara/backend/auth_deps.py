@@ -12,6 +12,7 @@ _SUPER_UID_CANONICAL = (os.environ.get("PERFARA_SUPER_UID", "") or "").strip().l
 
 
 def is_super_uid(uid: Optional[str]) -> bool:
+    """判断 UID 是否为显式配置的超级 UID（默认禁用）。"""
     if not _SUPER_UID_CANONICAL or not uid:
         return False
     return str(uid).strip().lower() == _SUPER_UID_CANONICAL
@@ -22,6 +23,7 @@ _DEMO_PERFARA_CANONICAL = "perfara123"
 
 
 def is_demo_perfara_uid(uid: Optional[str]) -> bool:
+    """判断 UID 是否为只读演示账号 perfara123。"""
     return bool(uid and str(uid).strip().lower() == _DEMO_PERFARA_CANONICAL)
 
 
@@ -39,6 +41,7 @@ def resolve_uid(request: Request) -> Optional[str]:
 
 
 def require_uid(request: Request) -> str:
+    """从查询参数或请求头解析 UID；缺失时抛 400。"""
     uid = resolve_uid(request)
     if uid:
         return uid

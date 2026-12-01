@@ -18,6 +18,7 @@ def list_aliases(
     db: Session = Depends(get_db),
     uid: str = Depends(require_uid),
 ):
+    """列出当前 UID 的项目别名。"""
     q = db.query(ProjectAlias)
     if not is_super_uid(uid):
         q = q.filter(func.lower(ProjectAlias.owner_uid) == (uid or "").strip().lower())
@@ -34,6 +35,7 @@ def upsert_aliases(
     db: Session = Depends(get_db),
     uid: str = Depends(require_uid),
 ):
+    """批量创建或更新项目别名。"""
     if is_demo_perfara_uid(uid):
         raise HTTPException(status_code=403, detail="演示账号不可修改别名")
     uname = (uid or "").strip()

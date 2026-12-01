@@ -327,13 +327,22 @@ def main() -> int:
         return 1
 
     local = f"http://127.0.0.1:{port}/"
+    # S-5：开放局域网时生成一次性 token。本机访问仍然免 token，
+    # 远程访问必须带 ?token=...；不设 token 时后端会拒绝全部非本机请求。
+    lan_token = ''
+    lan_remote = args.host not in ("127.0.0.1", "localhost", "::1")
+    if lan_remote:
+        import secrets
+        lan_token = os.environ.get("PERFARA_LAN_TOKEN") or secrets.token_urlsafe(18)
+        os.environ["PERFARA_LAN_TOKEN"] = lan_token
     print("=" * 60, flush=True)
     print(f" {APP_NAME} · 性能洞察平台（便携版）", flush=True)
     print(f" 数据目录 : {root}", flush=True)
     print(f" 访问地址 : {local}", flush=True)
     print(f" 演示账号 : {local}?uid=perfara123", flush=True)
-    if args.host in ("0.0.0.0", "::"):
-        print(f" 局域网   : http://<本机IP>:{port}/", flush=True)
+    if lan_remote:
+        print(f" 局域网   : http://<本机IP>:{port}/?token={lan_token}", flush=True)
+        print(" 注意     : 远程访问必须带 token；本机访问无需 token。", flush=True)
     print(" 停止服务 : Ctrl+C（或直接关闭本窗口）", flush=True)
     print("=" * 60, flush=True)
 

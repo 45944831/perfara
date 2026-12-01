@@ -25,7 +25,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shutil
 import socket
 import sqlite3
@@ -197,7 +196,7 @@ def main() -> int:
 
     pats = sp.load()
     print("exe    : %s (%.1f MB)" % (exe, os.path.getsize(exe) / 1048576))
-    print("规则   : %d 条 (%s)" % (len(pats), ", ".join(l for l, _ in pats)))
+    print("规则   : %d 条 (%s)" % (len(pats), ", ".join(label for label, _ in pats)))
 
     home = tempfile.mkdtemp(prefix="perfara_seed_")
     port = free_port()

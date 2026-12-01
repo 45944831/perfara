@@ -43,8 +43,13 @@ def main() -> None:
     print(f"WEB_PERF_DB={os.environ['WEB_PERF_DB']}", flush=True)
     print(f"listen http://{host}:{port}/", flush=True)
     if host not in ("127.0.0.1", "localhost", "::1"):
+        # S-5：远程访问必须带 token（本机免 token）。未显式设置时自动生成随机值。
+        import secrets
+        if not os.environ.get("PERFARA_LAN_TOKEN"):
+            os.environ["PERFARA_LAN_TOKEN"] = secrets.token_urlsafe(18)
         print(
-            "WARNING: 服务无鉴权，%s 以外的地址可被局域网任意访问；仅在可信网络中这样部署。" % host,
+            "WARNING: 服务已开放到 %s；远程访问必须带 ?token=%s 或 X-Perfara-Token 头。"
+            "本机访问不需要 token。" % (host, os.environ["PERFARA_LAN_TOKEN"]),
             flush=True,
         )
 

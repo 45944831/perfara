@@ -6,9 +6,7 @@
 若命中 data/webperf.db，再 Range 拉该文件前 16 字节确认是 SQLite 主库。
 """
 import json
-import os
 import struct
-import sys
 import urllib.request
 
 RELS = [
@@ -45,7 +43,6 @@ def check(url):
         return size, None, "EOCD not found"
     eocd = tail[pos:pos + 22]
     (_, _, _, _, _, _, cd_size, cd_off, comment_len) = struct.unpack("<4s4H2LH", eocd[:20] + eocd[20:22])
-    total_entries = struct.unpack("<H", eocd[10:12])[0]
     # 2) 拉中央目录
     cd = http_range(url, cd_off, cd_off + cd_size - 1)
     # 3) 遍历条目
@@ -74,7 +71,6 @@ def main():
                 continue
             print(f"  大小 {size/1048576:.1f}MB, CD 条目 {len(names)}")
             hit = [n for n in names if "webperf" in n[0].lower() or n[0].endswith(".db")]
-            dbs = [n for n in names if ".db" in n[0]]
             if hit:
                 for n in hit:
                     print(f"  *** 命中: {n[0]}  usize={n[1]}")

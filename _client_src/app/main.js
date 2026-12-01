@@ -499,6 +499,18 @@ function createWindow() {
   });
 }
 
+// T-1：崩溃留痕要在任何初始化之前装好（appPaths 未就绪时 userData 可能抛，
+// install 内部写入失败会静默降级，不影响启动）。原行为是静默退出，开发侧无堆栈。
+try {
+  const crashLog = require('./src/crash-log');
+  crashLog.install(
+    path.join(app.getPath('userData'), 'logs'),
+    { version: appVersionInfo.APP_VERSION, platform: process.platform },
+  );
+} catch (err) {
+  console.error('[crash-log] 初始化失败（不影响启动）:', err && err.message ? err.message : err);
+}
+
 app.whenReady().then(async () => {
   loadLogpannelFromConfigOutOnce();
   try {

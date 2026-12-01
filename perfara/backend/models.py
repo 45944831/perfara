@@ -5,6 +5,7 @@ from .database import Base
 
 
 class Project(Base):
+    """项目（包名 + 平台）聚合记录。"""
     __tablename__ = "projects"
     id = Column(Integer, primary_key=True, index=True)
     package_name = Column(String, index=True, nullable=True)
@@ -28,6 +29,7 @@ class WebUser(Base):
 
 
 class TestRun(Base):
+    """一次采集会话的元数据与去重哈希。"""
     __tablename__ = "test_runs"
     id = Column(Integer, primary_key=True, index=True)
     project_id = Column(Integer, ForeignKey("projects.id"), index=True)
@@ -52,6 +54,7 @@ class TestRun(Base):
 
 
 class MetricBlob(Base):
+    """一次采集的原始指标 JSON 载荷。"""
     __tablename__ = "metric_blobs"
     id = Column(Integer, primary_key=True, index=True)
     test_run_id = Column(Integer, ForeignKey("test_runs.id"), index=True)
@@ -63,6 +66,7 @@ class MetricBlob(Base):
 
 
 class ProjectAlias(Base):
+    """项目别名，用于跨命名归并。"""
     __tablename__ = "project_aliases"
     id = Column(Integer, primary_key=True, index=True)
     # 别名按 UID 隔离：为空的历史行由迁移按同包名测试的 owner 回填，回填不到则不再展示。
@@ -80,6 +84,7 @@ class PerfaraDemoSnapshot(Base):
 
 
 class ParsedInfo(Base):
+    """测试记录的解析结果缓存。"""
     __tablename__ = "parsed_info"
     id = Column(Integer, primary_key=True, index=True)
     project_id = Column(Integer, index=True)

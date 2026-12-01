@@ -1,0 +1,28 @@
+# Ruff 静态检查配置（E-1）
+#
+# 规则集刻意只选高信号的 F（Pyflakes：未定义/未使用/重复定义）、E9（语法错误）、
+# E7（语句结构）。全量规则在这个历史项目上有 600+ 告警，一次性修完会制造巨大 diff，
+# 反而掩盖真实回归；先建可执行的基线，后续按模块逐步放宽。
+#
+# 排除的是运行期产物与外部工具链，不是「不想检查的源码」。
+[tool.ruff]
+line-length = 120
+exclude = [
+    "tools/.venv",
+    "perfara/tests",
+    "perfara/tests/_run_out",
+    "perfara/collector/resources/ios-tools",
+    "_client_src/app/node_modules",
+    "_asar_build",
+    "build",
+]
+
+[tool.ruff.lint]
+select = ["F", "E9", "E7"]
+
+[tool.ruff.lint.per-file-ignores]
+# 该模块是刻意设计的 re-export 层：routers/*.py 从它导入 FastAPI/SQLAlchemy 符号，
+# 这里的「未使用导入」是 API 的一部分，删掉会破坏所有路由。
+"perfara/backend/routers/_common.py" = ["F401"]
+# 一次性取证探针，不是长期维护代码；缩进/分号风格保持原样以免污染取证记录。
+"tools/audit-probes/*.py" = ["E702", "F401"]

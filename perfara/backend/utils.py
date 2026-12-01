@@ -9,6 +9,7 @@ import math
 
 
 def guess_platform(category: str) -> Optional[str]:
+    """从 payload 推断平台（android / ios / ios_gpu / pc）。"""
     cat = (category or "").lower().strip()
     if cat == "pc":
         return "pc"
@@ -47,6 +48,7 @@ def as_text(value: Any) -> Optional[str]:
 
 
 def ensure_project_for_payload(db: Session, payload: Dict[str, Any]) -> Project:
+    """按 payload 找到或创建项目记录，供上传入库复用。"""
     # payload 可能是任意 JSON（顶层数组 / 字符串 / 数字都出现过），
     # 不是 dict 时不能 .get —— 否则 AttributeError 直接崩成 500。
     if not isinstance(payload, dict):
@@ -142,6 +144,7 @@ def sanitize_non_finite(value: Any) -> Any:
 
 
 def compute_content_hash(payload: Dict[str, Any]) -> str:
+    """对 payload 做稳定 JSON 序列化后计算 SHA-256，用于去重。"""
     # Stable canonical JSON for hashing
     data = json.dumps(payload, ensure_ascii=False, sort_keys=True,
                       separators=(",", ":"), allow_nan=False)
@@ -149,6 +152,7 @@ def compute_content_hash(payload: Dict[str, Any]) -> str:
 
 
 def try_get(d: Dict[str, Any], path: str):
+    """按点分路径安全读取嵌套字典，缺失返回默认值。"""
     cur = d
     for key in path.split("."):
         if not isinstance(cur, dict):
@@ -160,6 +164,7 @@ def try_get(d: Dict[str, Any], path: str):
 
 
 def avg(values):
+    """求数值列表均值（忽略 None 与非数值）。"""
     if not isinstance(values, list) or not values:
         return None
     nums = [v for v in values if isinstance(v, (int, float))]
@@ -199,6 +204,7 @@ FPS_TARGET_CANDIDATES = (24, 30, 48, 60, 90, 100, 120, 144, 165, 185, 240)
 
 
 def _is_num(v) -> bool:
+    """判断值是否为可用数值（排除 bool / NaN / Inf）。"""
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
@@ -225,6 +231,7 @@ def snap_fps_target(p95_value: Optional[float]) -> Optional[int]:
 
 
 def fps_target_of(values: List[Any]) -> Optional[int]:
+    """从帧耗时分布推断目标帧率。"""
     return snap_fps_target(p95(values))
 
 
@@ -291,6 +298,7 @@ def detect_loading_segments(fps: List[Any], target: Optional[int],
 
 
 def build_loading_mask(length: int, segments: List[Dict[str, int]]) -> List[bool]:
+    """标记加载段样本，便于统计时排除。"""
     mask = [False] * max(0, int(length))
     for g in segments or []:
         s = max(0, int(g.get("start", 0)))
@@ -324,6 +332,7 @@ def fps_stats_excluding_loading(values: List[Any]) -> Dict[str, Any]:
 
 
 def build_summary(category: str, root_series: Dict[str, Any]) -> Dict[str, Any]:
+    """从原始 perf 数组汇总出前端展示用的 summary。"""
     # Expect structure: {"timestamp": [...], "series": {...}}
     series = root_series.get("series") if isinstance(root_series, dict) else None
     if not isinstance(series, dict):

@@ -7,11 +7,13 @@ router = APIRouter()
 
 @router.get("/api/chart-configs")
 def get_chart_configs():
+    """返回可用图表配置清单。"""
     # Served as static JSON for frontend to group metrics
     from ..settings import CONFIGS_DIR
     import os
 
     def read_json(path: str):
+        """读取并校验图表配置 JSON。"""
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
 

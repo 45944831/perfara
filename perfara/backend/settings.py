@@ -35,5 +35,6 @@ class Settings(BaseSettings):
 
 @lru_cache()
 def get_settings() -> Settings:
+    """get_settings 的对外契约。"""
     return Settings()
 

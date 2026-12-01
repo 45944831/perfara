@@ -24,6 +24,7 @@ def admin_reparse(
     db: Session = Depends(get_db),
     uid: str = Depends(require_uid),
 ):
+    """admin_reparse 的对外契约。"""
     # S-02：批量写操作必须先挡跨站表单提交（简单请求不触发 CORS 预检）
     guard_cross_site(request)
     if is_demo_perfara_uid(uid):
