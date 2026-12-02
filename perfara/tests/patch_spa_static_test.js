@@ -9,10 +9,20 @@
  *   ② 校验 metric-config patch 的关键结构（组映射、chart/card id 映射非空、幂等 MARK）。
  *
  * 零第三方依赖、确定性、可在干净 checkout 跑。
+ *
+ * 换行符：仓库 .gitattributes 规定 `eol=lf`，但 Windows 工作区可能是 CRLF，
+ * 同一文件的 sha256/bytes 会不同（2026-12 CI 就踩过：attribution.js 本地
+ * 3331B/CRLF、CI 3254B/LF）。build-info 记录的是 git blob（LF）的哈希，
+ * 因此这里先把文件字节归一化为 LF 再算，保证本地与 CI 判定一致。
  */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+
+/** 把 CRLF / 孤立 CR 统一成 LF，与 .gitattributes 的 eol=lf 对齐。 */
+function toLF(buf) {
+  return Buffer.from(buf.toString('binary').replace(/\r\n?/g, '\n'), 'binary');
+}
 
 const FRONTEND = path.resolve(__dirname, '..', 'frontend');
 const INFO = JSON.parse(fs.readFileSync(path.join(FRONTEND, 'build-info.json'), 'utf8'));
@@ -34,7 +44,7 @@ for (const rec of INFO.patches || []) {
     check('patch 存在: ' + rec.file, false);
     continue;
   }
-  const buf = fs.readFileSync(p);
+  const buf = toLF(fs.readFileSync(p));
   const sha = crypto.createHash('sha256').update(buf).digest('hex');
   check('sha256 匹配: ' + rec.file, sha === rec.sha256, sha + ' != ' + rec.sha256);
   check('bytes 匹配: ' + rec.file, buf.length === rec.bytes,

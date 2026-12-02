@@ -29,8 +29,8 @@
     },
     {
       "file": "patch-spa-attribution.js",
-      "bytes": 3331,
-      "sha256": "a60dbaf5c32105e4e314b6591bdadd625072a2fc4c0dd023c99b545560ab8585"
+      "bytes": 3254,
+      "sha256": "7bd9d47a558d4a6ad1ede568fbdab7efad660013a2d2a39a2cd79a0593e32327"
     },
     {
       "file": "patch-spa-metric-config.js",

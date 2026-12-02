@@ -37,12 +37,19 @@ PATCHES = (
 )
 
 
-def _sha256(path):
-    h = hashlib.sha256()
+def _normalized_bytes(path):
+    """读文件并按 .gitattributes 的 eol=lf 归一化换行。
+
+    Windows 工作区可能是 CRLF，直接记本地 sha256/bytes 会导致 build-info 与
+    CI 的 LF blob 不一致（2026-12 CI 的 patch_spa_static 失败即此因）。
+    """
     with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+        data = f.read()
+    return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
+def _sha256(path):
+    return hashlib.sha256(_normalized_bytes(path)).hexdigest()
 
 
 def _node():
@@ -76,7 +83,7 @@ def _write_info(mode, note):
     patches = []
     for p in PATCHES:
         full = os.path.join(HERE, p)
-        patches.append({"file": p, "bytes": os.path.getsize(full), "sha256": _sha256(full)})
+        patches.append({"file": p, "bytes": len(_normalized_bytes(full)), "sha256": _sha256(full)})
     info = {
         "schema": 1,
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
