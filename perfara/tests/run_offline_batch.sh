@@ -138,6 +138,8 @@ run_py "lan_guard"              perfara/tests/lan_guard_test.py
 run_py "host_guard"             perfara/tests/host_guard_test.py
 # P2-2 / P2-3：只读安装位置的目录降级 + 打包剔除 weaknet_settings.json
 run_py "path_fallback"          perfara/tests/path_fallback_test.py
+# P1-2：Electron 版本守卫的负向测试（EOL 版/版本漂移/文件缺失都应被拒）
+run_py "electron_version_guard" perfara/tests/electron_version_guard_test.py
 # T-1：主进程崩溃留痕（含路径/序列号脱敏），纯 fs 单测
 run_node "crash_log"            crash_log_test.js
 # Q-3：SPA patch 脚本 hash / 结构守卫（dist 不入库，CI 只能静态验证）

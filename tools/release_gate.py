@@ -29,6 +29,7 @@ MANIFEST_NAME = 'BUILD_MANIFEST.json'
 
 # 打包前必须全绿的静态守卫（与 CI regression job 同源，避免「CI 绿但发版漏跑」）
 PRE_CHECKS = (
+    ('Electron 版本与 EOL', 'check_electron_version.py'),
     ('版本口径三处一致', 'check_version_scheme_sync.py'),
     ('测试登记完整', 'check_test_registration.py'),
     ('图表配置同步', 'check_chart_sync.py'),
