@@ -1056,6 +1056,18 @@ ipcMain.handle('pc-start-collect', async (_e, exePath, metricConfig) => {
   if (!raw || !fs.existsSync(abs)) {
     return { ok: false, reason: '可执行文件不存在' };
   }
+  // P2-1：只接受 .exe —— 渲染层一旦被 XSS，主进程不能成为「拉起任意程序」的跳板。
+  // 路径本身由用户在系统文件对话框里选定，这里只做扩展名与文件类型收口。
+  if (path.extname(abs).toLowerCase() !== '.exe') {
+    return { ok: false, reason: '只能监控 .exe 可执行文件' };
+  }
+  try {
+    if (!fs.statSync(abs).isFile()) {
+      return { ok: false, reason: '可执行文件不存在' };
+    }
+  } catch (_) {
+    return { ok: false, reason: '可执行文件不存在' };
+  }
   const label = path.basename(abs) || 'PC';
   const mc = metricConfig && typeof metricConfig === 'object'
     ? PcCollectorMod.normalizePcMetricConfig(metricConfig)

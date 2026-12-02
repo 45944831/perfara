@@ -178,6 +178,14 @@ REPORTS_ALLOW = {
 #   site-packages/pkg_resources —— 同上，与 setuptools 同生命周期。
 
 
+SKIP_FILENAMES = SKIP_FILENAMES | {
+    # P2-3：弱网引擎的本机身份文件（实例 id + 分享 PIN）。打包机上跑过引擎就会
+    # 生成，若随包分发，所有用户共享同一实例 id 和 4 位 PIN。引擎首次运行会
+    # 用 secrets 随机生成，剔除后不影响功能。
+    'weaknet_settings.json',
+}
+
+
 def pruned(rel):
     """返回剔除原因；None 表示保留。rel 为 posix 风格相对路径。"""
     for pref in PRUNE_PREFIXES:

@@ -134,6 +134,10 @@ run_node "pc_realdevice"        realdevice/pc_realdevice_test.js
 run_node "preflight_breaker"    realdevice/preflight_breaker_test.js
 # S-5：局域网 token 鉴权（本机放行 / 远程需 token），含域名伪装绕过回归
 run_py "lan_guard"              perfara/tests/lan_guard_test.py
+# P1-1：Host 头守卫（DNS rebinding 防线）+ 跨站同源判定，含 127.0.0.1.evil.com 回归
+run_py "host_guard"             perfara/tests/host_guard_test.py
+# P2-2 / P2-3：只读安装位置的目录降级 + 打包剔除 weaknet_settings.json
+run_py "path_fallback"          perfara/tests/path_fallback_test.py
 # T-1：主进程崩溃留痕（含路径/序列号脱敏），纯 fs 单测
 run_node "crash_log"            crash_log_test.js
 # Q-3：SPA patch 脚本 hash / 结构守卫（dist 不入库，CI 只能静态验证）

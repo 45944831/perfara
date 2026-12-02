@@ -93,24 +93,36 @@ def projects_with_latest_info(
         if not pids:
             return []
         projects = db.query(Project).filter(Project.id.in_(pids)).all()
-    # for each project, find latest parsed_info（同样按 uid 过滤，避免拿到他人的最新记录）
+    # P3：原先每个项目一次查询（N+1）。改为一次性把候选 ParsedInfo 按
+    # (project_id, created_at, id) 倒序取出，在内存里取每个项目的首条。
+    # 候选集仍按 uid 过滤，避免拿到他人的最新记录。
+    if not projects:
+        return []
+    pids_all = [p.id for p in projects]
+    info_q = (
+        db.query(ParsedInfo)
+        .join(TestRun, ParsedInfo.test_run_id == TestRun.id)
+        .filter(ParsedInfo.project_id.in_(pids_all))
+    )
+    if not is_super_uid(uid):
+        if is_demo_perfara_uid(uid):
+            info_q = info_q.filter(
+                TestRun.id.in_(db.query(PerfaraDemoSnapshot.test_run_id))
+            )
+        else:
+            info_q = info_q.filter(_match_uid_to_testrun_sql(uid))
+    latest_by_project = {}
+    for row in info_q.order_by(
+        ParsedInfo.project_id.asc(),
+        ParsedInfo.created_at.desc(),
+        ParsedInfo.id.desc(),
+    ).all():
+        # 同一 project_id 内已按时间倒序，首条即最新
+        latest_by_project.setdefault(row.project_id, row)
+
     out = []
     for p in projects:
-        latest_q = (
-            db.query(ParsedInfo)
-            .join(TestRun, ParsedInfo.test_run_id == TestRun.id)
-            .filter(ParsedInfo.project_id == p.id)
-        )
-        if not is_super_uid(uid):
-            if is_demo_perfara_uid(uid):
-                latest_q = latest_q.filter(
-                    TestRun.id.in_(db.query(PerfaraDemoSnapshot.test_run_id))
-                )
-            else:
-                latest_q = latest_q.filter(_match_uid_to_testrun_sql(uid))
-        latest = latest_q.order_by(
-            ParsedInfo.created_at.desc(), ParsedInfo.id.desc()
-        ).first()
+        latest = latest_by_project.get(p.id)
         out.append(
             ProjectWithInfoOut(
                 project=ProjectOut.from_model(p),

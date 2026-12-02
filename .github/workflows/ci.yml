@@ -15,6 +15,11 @@ env:
   PYTHONIOENCODING: utf-8
   PYTHONUTF8: '1'
 
+# P2-4：显式收敛 token 权限。不写 permissions 时继承仓库默认设置（可能是读写），
+# PR 里的代码就能借 token 改仓库。CI 只需读代码。
+permissions:
+  contents: read
+
 # H-5：同一分支连续 push 时取消旧 run，避免三个 job 的各两分钟 npm ci / pip install
 # 叠加排队；PR 的并发也按 ref 分组，互不干扰。
 concurrency:

@@ -38,6 +38,37 @@ def is_local_client(host):
         return False
 
 
+def is_local_host_header(value):
+    """判断 ``Host`` 头（``host[:port]``）是不是本机/内网地址字面量（P1-1）。
+
+    DNS rebinding 下，攻击者把自己的域名解析到 127.0.0.1，浏览器视为同源，
+    于是 Origin 与 Host 都是 ``evil.com`` —— 只比较两者相等的跨站守卫拦不住。
+    这里只信地址字面量：域名一律拒绝（判定结果无法被攻击者控制）；
+    局域网用 IP 访问不受影响，因为 IP 字面量不会被重绑定成别人的机器。
+
+    纯函数、零第三方依赖，便于无 FastAPI 环境下单测。
+    """
+    if not value:
+        return False
+    host = str(value).strip().lower()
+    if host.startswith('['):
+        # IPv6 字面量形如 ``[::1]:8000``
+        end = host.find(']')
+        if end < 0:
+            return False
+        bare = host[1:end]
+    else:
+        bare = host.rsplit(':', 1)[0] if host.count(':') == 1 else host
+    if bare in ('localhost', '127.0.0.1', '::1'):
+        return True
+    try:
+        ip = ip_address(bare)
+    except ValueError:
+        # 域名（含 ``127.0.0.1.evil.com`` 这类前缀伪装）一律不放行
+        return False
+    return ip.is_loopback or ip.is_private or ip.is_link_local
+
+
 def token_ok(request, token):
     """检查 query / header 中是否有与期望 token 完全一致的值（常量时间比较）。"""
     given = request.query_params.get(TOKEN_QUERY) or request.headers.get(TOKEN_HEADER) or ''

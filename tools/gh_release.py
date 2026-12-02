@@ -71,6 +71,8 @@ def main():
     ap.add_argument('--name', required=True)
     ap.add_argument('--notes-file', required=True)
     ap.add_argument('--asset', action='append', default=[])
+    ap.add_argument('--replace', action='store_true',
+                    help='覆盖模式：更新 Release 说明，并删除同名旧资产后再上传（GitHub 不允许同名资产直接覆盖）')
     args = ap.parse_args()
 
     token = _token()
@@ -85,6 +87,16 @@ def main():
     status, rel = _req('GET', '/repos/%s/%s/releases/tags/%s' % (OWNER, REPO, args.tag), token)
     if status == 200:
         print('复用已有 Release: %s' % rel.get('html_url'))
+        if args.replace:
+            # 同时刷新 Release 正文（弱网版本/校验值变了，说明必须跟着变）
+            st, patched = _req('PATCH', '/repos/%s/%s/releases/%s' % (
+                OWNER, REPO, rel['id']), token, {'body': notes})
+            if st == 200:
+                rel = patched
+                print('  Release 说明已更新')
+            else:
+                print('  FAIL 更新说明: HTTP %s %s' % (st, patched))
+                return 1
     else:
         status, rel = _req('POST', '/repos/%s/%s/releases' % (OWNER, REPO), token, {
             'tag_name': args.tag,
@@ -104,6 +116,20 @@ def main():
         name = os.path.basename(path)
         size = os.path.getsize(path)
         ctype = mimetypes.guess_type(name)[0] or 'application/octet-stream'
+
+        # 覆盖模式：先删同名资产（GitHub 对重名资产返回 422，不支持直接覆盖）
+        if args.replace:
+            for old in rel.get('assets', []):
+                if old.get('name') == name:
+                    st, _ = _req('DELETE', '/repos/%s/%s/releases/assets/%s' % (
+                        OWNER, REPO, old['id']), token)
+                    if st in (200, 204):
+                        print('  已删除旧资产 %s (id=%s)' % (name, old['id']))
+                    else:
+                        print('  FAIL 删除旧资产: HTTP %s' % st)
+                        ok = False
+                        break
+
         with open(path, 'rb') as f:
             blob = f.read()
         url = '%s?name=%s' % (upload_base, urllib.request.quote(name))

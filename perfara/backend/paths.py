@@ -21,14 +21,56 @@ def _bundle_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def _fallback_root() -> Path:
+    """exe 同级目录不可写时的降级目录（P2-2）。
+
+    典型场景：程序被解压到 ``C:\\Program Files\\...`` 等需要管理员权限的位置，
+    直接 ``makedirs`` 会抛 PermissionError 导致启动即崩。此时退到用户数据目录，
+    保证「能起来」优先于「便携」。
+    """
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+        if base:
+            return Path(base, "Perfara")
+        return Path.home() / "AppData" / "Local" / "Perfara"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Perfara"
+    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(base) / "perfara"
+
+
+def _is_writable(d: Path) -> bool:
+    """实写探测：尝试在目录里建/删一个临时文件。"""
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        probe = d / ".perfara_write_probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return True
+    except Exception:
+        return False
+
+
 def _app_root() -> Path:
-    """可写数据根目录。可用环境变量 PERFARA_HOME 覆盖（例如放到 U 盘固定目录）。"""
+    """可写数据根目录。可用环境变量 PERFARA_HOME 覆盖（例如放到 U 盘固定目录）。
+
+    若首选目录不可写（只读安装位置），自动降级到用户数据目录 —— 显式指定
+    PERFARA_HOME 时不做降级，交给用户排查。
+    """
     env = (os.environ.get("PERFARA_HOME") or "").strip()
     if env:
         return Path(env).expanduser().resolve()
-    if FROZEN:
-        return Path(sys.executable).resolve().parent
-    return Path(__file__).resolve().parent.parent
+    primary = (
+        Path(sys.executable).resolve().parent if FROZEN
+        else Path(__file__).resolve().parent.parent
+    )
+    if _is_writable(primary):
+        return primary
+    fallback = _fallback_root()
+    if _is_writable(fallback):
+        return fallback
+    # 都不可写：仍返回首选目录，让后续错误信息指向用户实际选择的位置
+    return primary
 
 
 BUNDLE_ROOT = _bundle_root()

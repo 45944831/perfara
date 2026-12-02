@@ -60,6 +60,25 @@ app.add_middleware(
 # minimum_size 过滤掉小响应，已压缩资源（png/zip）不会被重复压缩。
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
+# P1-1：Host 头必须是本机/内网地址字面量。DNS rebinding 下攻击者域名可解析到
+# 127.0.0.1 并被浏览器视为同源，必须在入口一次性挡掉（含 GET/DELETE；路由内的
+# 跨站守卫只保护写接口）。放在最外层，先于所有路由执行。
+# 注意：中间件里抛的 HTTPException 不会经过路由异常处理器（会变成 500），
+# 这里直接返回 403 JSONResponse。
+@app.middleware("http")
+async def _host_guard_middleware(request, call_next):
+    from fastapi.responses import JSONResponse as _JSONResponse
+    from .lan_guard import is_local_host_header
+    host = (request.headers.get("host") or "").strip()
+    if host and not is_local_host_header(host):
+        return _JSONResponse(
+            status_code=403,
+            content={"detail": {"code": "host_not_allowed",
+                                "message": "host header must be a local address"}},
+        )
+    return await call_next(request)
+
+
 # S-5：局域网访问守卫。本机访问永远放行（不影响采集端与全部本地测试）；
 # 非本机必须带启动器打印的 token。token 为空时拒绝所有远程请求。
 from . import lan_guard as _lan_guard  # noqa: E402

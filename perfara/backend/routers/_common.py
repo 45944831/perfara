@@ -41,6 +41,7 @@ from ..schemas import (
     TrendPointOut,
 )
 from ..auth_deps import require_uid, resolve_uid, is_super_uid, is_demo_perfara_uid
+from ..lan_guard import is_local_host_header
 from ..paths import APP_ROOT, resource
 from ..parsers import parse_uploaded_json, canonical_content_hash
 from ..utils import ensure_project_for_payload, sanitize_non_finite
@@ -77,17 +78,46 @@ MAX_UID_LEN = 128
 
 
 # ── 共享纯函数（原 app.py，逐字迁移）────────────────────────────────────────
+def guard_host_header(request: Request) -> None:
+    """拒绝 Host 不是本机/内网地址字面量的请求（DNS rebinding 防线）。
+
+    P1-1：浏览器发起的同源请求，Host 必然等于地址栏的域名。攻击者把自有域名
+    解析到 127.0.0.1 后，其页面发出的请求 Host 仍是 ``evil.com``——这类请求必须拒绝。
+    正常使用（127.0.0.1 / localhost / 局域网 IP）不受影响。
+
+    判定逻辑在 ``lan_guard.is_local_host_header``（纯函数、零依赖），这里只做
+    HTTP 层包装，避免两处规则漂移。
+    """
+    host = (request.headers.get("host") or "").strip()
+    if not host:
+        # HTTP/1.0 无 Host 头的老客户端：放行，保持兼容（浏览器一定带 Host）
+        return
+    if not is_local_host_header(host):
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "host_not_allowed",
+                    "message": "host header must be a local address"},
+        )
+
+
 def guard_cross_site(request: Request) -> None:
     """挡跨站写入：带 Origin 的请求必须同源或在 CORS 白名单内。
 
     S-02：所有写接口（upload / admin/reparse / …）都该先过这一层。简单请求
     （如表单 POST）不触发 CORS 预检，浏览器照发，CORS 只防读不防写。
     不带 Origin 的脚本/采集端放行。
+
+    P1-1：同源判定不能只看 ``Origin.netloc == Host`` —— DNS rebinding 下两者
+    都可能是攻击者域名且相等。因此额外要求 Host 必须是本机/内网地址字面量。
     """
     origin = (request.headers.get("origin") or "").strip()
     if origin and origin not in _cors_allow_origins():
         host = (request.headers.get("host") or "").strip().lower()
-        if not host or urlsplit(origin).netloc.lower() != host:
+        if (
+            not host
+            or urlsplit(origin).netloc.lower() != host
+            or not is_local_host_header(host)
+        ):
             raise HTTPException(
                 status_code=403,
                 detail={"code": "cross_site_denied",
