@@ -10,6 +10,7 @@
 SPA fallback 全部留在 ``app.py``。这里只 import 模块，不调用有副作用的入口。
 """
 import os
+import hmac
 import json
 import logging
 from urllib.parse import urlsplit
@@ -73,8 +74,40 @@ _MAX_SQLITE_INT = 2**63 - 1
 
 # 上传体上限：默认 16 MiB，可用 PERFARA_MAX_UPLOAD_BYTES 覆盖。
 # 6.8 MB / 2 万点的真实样本仍可通过；再大的请求在入口直接 413。
-MAX_UPLOAD_BYTES = max(1024, int(os.environ.get("PERFARA_MAX_UPLOAD_BYTES", str(16 * 1024 * 1024))))
+_DEFAULT_MAX_UPLOAD_BYTES = 16 * 1024 * 1024
+
+
+def _env_positive_int(name: str, default: int, minimum: int) -> int:
+    """读环境变量里的正整数；缺失 / 非法 / 过小都回退到安全值（P3-8）。
+
+    原先写成 ``max(1024, int(os.environ.get(name, ...)))``：环境变量一旦被配成
+    非数字（例如 ``16MB``、``16m``），``int()`` 会在 **import 期**抛 ValueError，
+    后端启动即崩、整站不可用——一个笔误就换来一次全站故障。现在非法值只记一条
+    warning 并回退默认，进程照常启动，运维仍能在日志里看到问题。
+    """
+    raw = os.environ.get(name)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        logging.getLogger("api").warning(
+            "%s=%r 不是合法整数，回退默认值 %d", name, raw, default)
+        return default
+    if value < minimum:
+        logging.getLogger("api").warning(
+            "%s=%d 低于下限 %d，按 %d 生效", name, value, minimum, minimum)
+        return minimum
+    return value
+
+
+MAX_UPLOAD_BYTES = _env_positive_int("PERFARA_MAX_UPLOAD_BYTES", _DEFAULT_MAX_UPLOAD_BYTES, 1024)
 MAX_UID_LEN = 128
+# P3-7：与 models.TestRun 的列宽一致（para1 String(128) / para2 String(256)）。
+# 超长值原先直接落库：SQLite 不强制 VARCHAR 长度，会把整串存进去撑大行，
+# 之后列表接口每次都要多读这几 KB；导出/对比页也会带出异常长的标签。
+MAX_PARA1_LEN = 128
+MAX_PARA2_LEN = 256
 
 
 # ── 共享纯函数（原 app.py，逐字迁移）────────────────────────────────────────
@@ -249,6 +282,27 @@ def _first_nonempty_str(*vals) -> Optional[str]:
             if s:
                 return s
     return None
+
+
+def share_token_matches(provided, expected) -> bool:
+    """恒定时间比较分享令牌（P3-1）。
+
+    原先用 ``str(testid) == expected_token``，比较在首个不同字节处提前返回，
+    逐字节差异会体现在耗时上——理论上可被用来逐位试探 token。分享令牌是
+    120 bit 随机数，实际爆破不现实，但恒定时间比较是零成本的正确做法。
+
+    ``hmac.compare_digest`` 对含非 ASCII 的 ``str`` 会抛 TypeError，所以先
+    编码成 bytes；编码失败（含非 ASCII 字符）直接判否——合法令牌恒为
+    ``t`` + 30 位十六进制，纯 ASCII。
+    """
+    if not provided or not expected:
+        return False
+    try:
+        a = str(provided).encode("ascii")
+        b = str(expected).encode("ascii")
+    except (UnicodeEncodeError, AttributeError):
+        return False
+    return hmac.compare_digest(a, b)
 
 
 def _parse_query_date_day(s: Optional[str]) -> Optional[datetime]:

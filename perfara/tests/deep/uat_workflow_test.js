@@ -155,7 +155,7 @@ window.perfAPI = new Proxy({}, {
 
 async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-uat-'));
-  for (const f of ['perf.html', 'library.html', 'echarts.min.js']) {
+  for (const f of ['perf.html', 'library.html', 'echarts.min.js', 'echarts-dark-theme.js']) {
     fs.copyFileSync(path.join(REPORTS, f), path.join(tmp, f));
   }
   // ② 合成报告：perf.html 用 data.js，library.html 用 history/index.js + <id>.js

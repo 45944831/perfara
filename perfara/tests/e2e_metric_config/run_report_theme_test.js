@@ -23,12 +23,12 @@ if (ZIP && fs.existsSync(ZIP)) {
   const PY = path.resolve(__dirname, '..', '..', '..', 'tools', '.venv', 'Scripts', 'python.exe');
   execFileSync(PY, ['-c',
     'import zipfile,sys,os; z=zipfile.ZipFile(sys.argv[1]); out=sys.argv[2];' +
-    ' names=["collector/resources/reports/perf.html","collector/resources/reports/echarts.min.js"];' +
+    ' names=["collector/resources/reports/perf.html","collector/resources/reports/echarts.min.js","collector/resources/reports/echarts-dark-theme.js"];' +
     ' [open(os.path.join(out,os.path.basename(n)),"wb").write(z.read(n)) for n in names]',
     ZIP, ROOT], { stdio: 'pipe' });
   console.log('[源] 交付包 perf.html:', path.basename(ZIP));
 } else {
-  ['perf.html', 'echarts.min.js'].forEach(f => fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f)));
+  ['perf.html', 'echarts.min.js', 'echarts-dark-theme.js'].forEach(f => fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f)));
   console.log('[源] 仓库 perf.html');
 }
 

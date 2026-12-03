@@ -34,6 +34,7 @@ PRE_CHECKS = (
     ('测试登记完整', 'check_test_registration.py'),
     ('图表配置同步', 'check_chart_sync.py'),
     ('spec 清单同步', 'check_spec_sync.py'),
+    ('SPA 产物安全（内联 echarts XSS）', 'check_spa_dist_patched.py'),
     ('脱敏规则同步', 'check_redaction_sync.py'),
     ('依赖版本一致', 'check_requirements_sync.py'),
     ('依赖安全 / SBOM', 'dependency_audit.py'),

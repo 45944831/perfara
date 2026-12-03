@@ -16,7 +16,7 @@ const pw = require('playwright-core');
 const REPORTS = path.resolve(__dirname, '..', '..', 'collector', 'resources', 'reports');
 // 用临时目录跑：data.js 会被脚本改写，避免污染真实报告目录
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-perf-'));
-for (const f of ['perf.html', 'echarts.min.js']) {
+for (const f of ['perf.html', 'echarts.min.js', 'echarts-dark-theme.js']) {
   fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f));
 }
 const EDGE = require('../browser.js')();

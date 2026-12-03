@@ -7,7 +7,7 @@ from ._common import (
     is_demo_perfara_uid,
     sanitize_non_finite, canonical_content_hash, ensure_project_for_payload,
     parse_uploaded_json,
-    MAX_UPLOAD_BYTES, MAX_UID_LEN,
+    MAX_UPLOAD_BYTES, MAX_UID_LEN, MAX_PARA1_LEN, MAX_PARA2_LEN,
     _guard_upload_request, _read_body_limited, _payload_too_large, _meter_request_body,
     _first_nonempty_str, _match_uid_to_testrun_sql,
 )
@@ -137,6 +137,19 @@ async def upload_json(
         raise HTTPException(
             status_code=400,
             detail={"code": "invalid_params", "message": f"uid too long (max {MAX_UID_LEN} chars)"},
+        )
+    # P3-7：para1 / para2 与模型列宽对齐做上限校验。原先无校验，SQLite 不强制
+    # VARCHAR 长度，超长串会原样落库（撑大行、拖慢列表查询、污染对比页标签）。
+    # 这里选择拒绝而不是截断：截断会让两条本不相同的记录在 dedupe 里撞成同一条。
+    if p_para1 is not None and len(p_para1) > MAX_PARA1_LEN:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "invalid_params", "message": f"para1 too long (max {MAX_PARA1_LEN} chars)"},
+        )
+    if p2 is not None and len(p2) > MAX_PARA2_LEN:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "invalid_params", "message": f"para2 too long (max {MAX_PARA2_LEN} chars)"},
         )
 
     if is_demo_perfara_uid(p_uid):

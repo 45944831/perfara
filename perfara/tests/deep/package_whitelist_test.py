@@ -35,7 +35,7 @@ def check(name, ok, detail=""):
 D = 'collector/resources/reports/'
 
 # 交付资源：必须保留
-KEEP = ['perf.html', 'library.html', 'echarts.min.js']
+KEEP = ['perf.html', 'library.html', 'echarts.min.js', 'echarts-dark-theme.js']
 # 运行期产物 / 停用页：必须剔除
 DROP = [
     'Perfara_Chrome(com.android.chrome)_20261114-202035.xlsx',

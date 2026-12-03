@@ -30,7 +30,7 @@ const pw = require('playwright-core');
 
 const REPORTS = path.resolve(__dirname, '..', '..', 'collector', 'resources', 'reports');
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-s3-'));
-for (const f of ['perf.html', 'library.html', 'echarts.min.js']) {
+for (const f of ['perf.html', 'library.html', 'echarts.min.js', 'echarts-dark-theme.js', 'echarts-dark-theme.js']) {
   const src = path.join(REPORTS, f);
   if (fs.existsSync(src)) fs.copyFileSync(src, path.join(ROOT, f));
 }

@@ -24,6 +24,10 @@ FAILED=()
 # 直接取 node 的退出码：走 `node | tail` 管道时 $? 是 tail 的状态，永远 0
 run() {
   local name="$1"; shift
+  # 真机屏幕超时休眠后 SurfaceFlinger 不再产帧，后续所有 FPS 通道都是 none，
+  # 会被误判成采集缺陷（round2/e2e/param 都踩过）。每套用例前先唤醒，
+  # 让结果只取决于被测逻辑，不取决于「上一套跑了多久」。
+  adb -s "$D" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
   {
     echo "============================================================"
     echo ">>> [$name]"
@@ -42,7 +46,20 @@ run "probe_adb"         probe_adb.js "$D"
 run "walkthrough_s1"    realdevice_walkthrough_s1.js "$D"
 run "walkthrough_s2"    realdevice_walkthrough_s2.js "$D" "$P"
 run "walkthrough_s3"    realdevice_walkthrough_s3.js "$D" "$P"
-run "fps_render"        fps_render_test.js "$D"
+# fps_render 验的是「应用在渲染时 FPS 通道真的有效」，必须给一个持续出帧的页面。
+# 默认外网长页在断网/登录墙/空白页时会一路 none，被误判成取帧失效；改用仓库自带
+# 的 echarts 动画夹具（每 200ms 更新一次）+ adb reverse，渲染源稳定且不依赖外网。
+HARNESS_PORT=18899
+"$PY_VENV" -m http.server "$HARNESS_PORT" --bind 127.0.0.1 \
+  --directory "$PROJ/perfara/tests/realdevice/fixtures_fps_harness" >/dev/null 2>&1 &
+HARNESS_PID=$!
+cleanup_harness() {
+  kill "$HARNESS_PID" 2>/dev/null || true
+  adb -s "$D" reverse --remove "tcp:$HARNESS_PORT" >/dev/null 2>&1 || true
+}
+trap cleanup_harness EXIT
+adb -s "$D" reverse "tcp:$HARNESS_PORT" "tcp:$HARNESS_PORT" >/dev/null 2>&1 || true
+run "fps_render"        fps_render_test.js "$D" "$P" "http://127.0.0.1:$HARNESS_PORT/harness.html"
 run "tinyjank"          tinyjank_framestats_test.js "$D"
 run "preflight_real"    preflight_real_test.js "$D"
 run "trace_capture"     trace_capture_realdevice.js "$D"

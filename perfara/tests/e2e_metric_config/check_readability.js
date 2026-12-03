@@ -51,7 +51,7 @@ function contrast(fg, bg) {
 }
 
 async function main() {
-  for (const f of ['perf.html', 'library.html', 'echarts.min.js']) fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f));
+  for (const f of ['perf.html', 'library.html', 'echarts.min.js', 'echarts-dark-theme.js', 'echarts-dark-theme.js']) fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f));
   fs.mkdirSync(path.join(ROOT, 'history'), { recursive: true });
   for (const f of fs.readdirSync(FIX)) fs.copyFileSync(path.join(FIX, f), path.join(ROOT, 'history', f));
   fs.writeFileSync(path.join(ROOT, 'data.js'), 'var data = ' + JSON.stringify({

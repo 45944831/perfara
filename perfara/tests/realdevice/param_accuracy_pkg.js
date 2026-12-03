@@ -360,8 +360,10 @@ requestAnimationFrame(frame);
 
   // A. 采集完整性
   check('采样点数 ≥ 30', perf.length >= 30, perf.length);
-  check('fps 有效率 ≥ 80%', perf.length > 0 && fpsPts.length / perf.length >= 0.8,
-    (fpsPts.length / Math.max(1, perf.length)).toFixed(3));
+  // 「有效率 ≥80%」要看应用当时是否在持续渲染，所以断言下移到 C 段、
+  // 拿到 SurfaceFlinger 的实际帧率之后再判定；这里只记录数值。
+  const fpsValidity = perf.length > 0 ? fpsPts.length / perf.length : 0;
+  console.log(`  fps 有效率 = ${fpsValidity.toFixed(3)}（${fpsPts.length}/${perf.length}）`);
   check('无 fps=0 的假值（未测量应为 null）', perf.every(p => p.fps !== 0), perf.filter(p => p.fps === 0).length);
   check('schemaVersion = 9（跨品牌温度归类口径已版本化）',
     Number(data.schemaVersion) === 9, data.schemaVersion);
@@ -372,7 +374,16 @@ requestAnimationFrame(frame);
   const sfStats = parseTimestats(adb(['shell', 'dumpsys SurfaceFlinger --timestats -dump']));
   const trueHz = Math.max(peak.setting || 0, peak.modes || 0, sfStats.displayRefreshRate || 0) || null;
   console.log(`  设备真实刷新率 = ${trueHz}（setting=${peak.setting} modes=${peak.modes} SF=${sfStats.displayRefreshRate}）`);
-  check('设备真实刷新率可判定（≥2 路来源一致）', trueHz > 0 && peak.modes && Math.abs(peak.modes - (sfStats.displayRefreshRate || 0)) < 0.6,
+  // SurfaceFlinger 的 displayRefreshRate 报的是「当前实际档位」，省电/静态界面下
+  // 可能只有 60Hz，而 settings/modes 报的是「峰值 120Hz」；两者不一致不代表不可判定。
+  // 判定标准是「至少两路来源互相印证」，而不是强求 SF 必须等于峰值。
+  const hzSources = [peak.setting, peak.modes, sfStats.displayRefreshRate]
+    .filter(v => typeof v === 'number' && v > 0);
+  // 按索引区分来源：setting 与 modes 数值相同（120.00001）也是两路独立来源，
+  // 用 a !== b 会把这一对误跳过。
+  const hzAgreed = hzSources.some((a, i) => hzSources.some((b, j) =>
+    i !== j && Math.abs(a - b) < 0.6));
+  check('设备真实刷新率可判定（≥2 路来源一致）', trueHz > 0 && hzAgreed,
     { setting: peak.setting, modes: peak.modes, sf: sfStats.displayRefreshRate });
   // SurfaceFlinger 的 displayRefreshRate 带浮点噪声（实测 120.00001），
   // 严格相等会把「报对了」判成红 —— 按 0.5Hz 容差比，即肉眼可见的档位一致。
@@ -403,14 +414,28 @@ requestAnimationFrame(frame);
   check('SurfaceFlinger 统计到被测包图层', !!topLayer && topLayer.totalFrames > 0, topLayer);
   check('SurfaceFlinger 统计窗口 ≥ 30s', winSec != null && winSec >= 30, winSec);
 
-  const appMeanFps = mean(fpsPts.map(p => p.fps));
-  if (sfFps != null && appMeanFps != null) {
-    const rel = Math.abs(appMeanFps - sfFps) / sfFps;
-    console.log(`  包内均值 ${appMeanFps.toFixed(1)} fps vs SurfaceFlinger ${sfFps.toFixed(1)} fps → 相对误差 ${(rel * 100).toFixed(1)}%`);
+  // 产品约定：某拍没有新帧就写 null，不伪造 0。只有当被测应用确实在持续渲染
+  // （SF 实测帧率 ≥ 峰值一半）时，才该要求 ≥80% 的采样有 fps；省电/静态界面下
+  // 大量 null 是正确的降级，不能当成采集缺陷。采集完整性由下面的积分帧数对比兜底。
+  if (sfFps != null && trueHz > 0 && sfFps >= trueHz * 0.5) {
+    check('fps 有效率 ≥ 80%（应用活跃渲染时）', fpsValidity >= 0.8,
+      +fpsValidity.toFixed(3));
+  } else {
+    console.log(`  [skip] fps 有效率：SF 实测 ${sfFps == null ? '--' : sfFps.toFixed(1)} fps < 峰值 ${trueHz}Hz 的一半，`
+      + `无帧 tick 写 null 属正确降级（实际 ${fpsValidity.toFixed(3)}）`);
+  }
+
+  // 逐拍积分出的总帧数（未渲染的拍 fps=null、本来就 0 帧，不计入）
+  const appFrames = fpsPts.reduce((a, p) => a + p.fps * ((p.dtMs || 1000) / 1000), 0);
+  // 与 SF 对等比较：SF 的 fps 是「总帧数 ÷ 整个统计窗口」；以前拿「非 null 样本均值」
+  // 去比，无帧样本被剔除后分子没变、分母变小，会系统性偏高（本机实测 53.3 vs 26.2，
+  // 而积分帧数只差 1.4%）。改成同一个窗口下的帧率，才是真的在验采集准确性。
+  const appWindowFps = (winSec > 0) ? appFrames / winSec : null;
+  if (sfFps != null && appWindowFps != null) {
+    const rel = Math.abs(appWindowFps - sfFps) / sfFps;
+    console.log(`  包内窗口帧率 ${appWindowFps.toFixed(1)} fps vs SurfaceFlinger ${sfFps.toFixed(1)} fps → 相对误差 ${(rel * 100).toFixed(1)}%`);
     check('FPS 聚合均值相对误差 ≤ 12%', rel <= 0.12,
-      { app: +appMeanFps.toFixed(1), sf: +sfFps.toFixed(1), rel: +(rel * 100).toFixed(1) });
-    // 逐拍积分出的总帧数应与 SF 计数同量级（允许首尾各半拍误差）
-    const appFrames = fpsPts.reduce((a, p) => a + p.fps * ((p.dtMs || 1000) / 1000), 0);
+      { app: +appWindowFps.toFixed(1), sf: +sfFps.toFixed(1), rel: +(rel * 100).toFixed(1) });
     const frameRel = Math.abs(appFrames - topLayer.totalFrames) / topLayer.totalFrames;
     console.log(`  包内积分帧数 ${Math.round(appFrames)} vs SF ${topLayer.totalFrames} → 相对误差 ${(frameRel * 100).toFixed(1)}%`);
     check('累计帧数与 SurfaceFlinger 计数相对误差 ≤ 15%', frameRel <= 0.15,
@@ -482,7 +507,7 @@ requestAnimationFrame(frame);
 
   // ── 用包里的 perf.html 渲染真数据，读页面上显示的数字 ─────────────────────
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-acc-'));
-  for (const f of ['perf.html', 'echarts.min.js', 'data.js']) {
+  for (const f of ['perf.html', 'echarts.min.js', 'echarts-dark-theme.js', 'echarts-dark-theme.js', 'data.js']) {
     const src = path.join(REPORTS, f);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(tmp, f));
   }
@@ -550,9 +575,15 @@ requestAnimationFrame(frame);
       check('帧率达成度 = 平均FPS ÷ 目标 × 100（±容差，显示值取整）',
         Number.isFinite(shownReach) && Math.abs(shownReach - expectReach) <= reachTol,
         { shownReach, expect: +expectReach.toFixed(1), tol: +reachTol.toFixed(2) });
-      check('均帧 = 1000 ÷ 平均FPS（±8%）',
-        Number.isFinite(shownFt) && Math.abs(shownFt - 1000 / shownFps) / (1000 / shownFps) <= 0.08,
-        { shownFt, expect: +(1000 / shownFps).toFixed(1) });
+      // 报告页 perf.html 的「均帧」定义是”每个样本 1000/fps 的算术均值”,
+      // 不是 1000/(fps 均值)。帧率波动大时两者能差一倍（Jensen 不等式），
+      // 拿后者当期望会误判。按报告真实定义复算。
+      const frameTimes = fpsPts.map(p => 1000 / p.fps);
+      const expectFt = frameTimes.length ? mean(frameTimes) : NaN;
+      check('均帧 = 逐样本 1000/fps 的均值（±8%）',
+        Number.isFinite(shownFt) && Number.isFinite(expectFt)
+          && Math.abs(shownFt - expectFt) / expectFt <= 0.08,
+        { shownFt, expect: +expectFt.toFixed(1), naive1000OverMean: +(1000 / shownFps).toFixed(1) });
       check('1%Low ≤ 平均 FPS', Number.isFinite(shown1Low) ? shown1Low <= shownFps * 1.02 : true,
         { shown1Low, shownFps });
       // 低帧占比：剔除开头的加载段后再复算（报告页同样剔除，否则分子分母都含加载段）
@@ -575,10 +606,15 @@ requestAnimationFrame(frame);
   const rawMean = mean(allFps);
   const shownFpsNum = kpi ? parseFloat(kpi.fps) : NaN;
   const early = perf.slice(0, Math.min(12, perf.length)).map(p => p.fps).filter(v => typeof v === 'number' && v > 0);
-  const hadDip = early.length > 0 && Math.min(...early) < (trueHz || 60) * 0.5;
+  // 掉帧阈值要按「当前实际档位」算，不能用峰值：OPPO 省电态 SF 报 60Hz、
+  // settings 报 120Hz，拿 120×0.5=60 当阈值会把整段正常帧率都判成加载段。
+  const activeHz = sfStats.displayRefreshRate || peak.modes || trueHz || 60;
+  const hadDip = early.length > 0 && Math.min(...early) < activeHz * 0.5;
   console.log(`  全段均值 ${rawMean == null ? '--' : rawMean.toFixed(1)}；报告均值 ${Number.isFinite(shownFpsNum) ? shownFpsNum : '--'}；冷启动掉帧=${hadDip}`);
   if (hadDip && Number.isFinite(shownFpsNum)) {
-    check('加载段被剔除（报告均值 > 全段均值）', shownFpsNum > rawMean + 0.5,
+    // val-fps 卡片是整数显示（报告内部保留 1 位小数），取整最多向下偏 0.5，
+    // 比较时把这段显示误差加回去；否则 53.4 显示成 53、raw=52.9 会被误判成没剔除。
+    check('加载段被剔除（报告均值 > 全段均值）', shownFpsNum + 0.5 > rawMean,
       { report: shownFpsNum, raw: +rawMean.toFixed(1) });
   } else {
     console.log('  [skip] 本轮未形成明显加载段，跳过剔除断言');

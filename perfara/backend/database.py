@@ -117,6 +117,22 @@ def ensure_sqlite_migrations():
             cur.execute("DROP INDEX IF EXISTS uq_project_content_hash")
         except Exception:
             pass
+        # P3-3：列表 / 计数的 UID 过滤条件写成 lower(owner_uid) = ?（以及 para1 兜底），
+        # 函数包裹会让普通列索引 ix_test_runs_owner_uid 完全失效 —— EXPLAIN 里是
+        # SCAN test_runs，几万条时 /api/tests 的 count(*) 每次都全表扫。
+        # 建与之精确对齐的表达式索引（SQLite 3.9+），并带上排序键，让分页也能免排序。
+        # 单列 lower 索引被复合索引的前缀覆盖，所以只建这两条。
+        for ddl in (
+            "CREATE INDEX IF NOT EXISTS ix_test_runs_owner_lower_started "
+            "ON test_runs (lower(owner_uid), started_at DESC, id DESC)",
+            "CREATE INDEX IF NOT EXISTS ix_test_runs_para1_lower_started "
+            "ON test_runs (lower(para1), started_at DESC, id DESC)",
+        ):
+            try:
+                cur.execute(ddl)
+            except Exception:
+                # 老版本 SQLite 不支持表达式索引时降级为「慢但可用」，不影响启动。
+                pass
         # 去重唯一约束按「项目 + 用户 + para2」隔离；先确认没有历史重复，
         # 有重复时降级为应用层去重，避免 ALTER 失败导致启动中断。
         try:

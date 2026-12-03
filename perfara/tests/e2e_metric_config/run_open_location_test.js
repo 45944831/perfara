@@ -14,7 +14,7 @@ const pw = require('playwright-core');
 
 const REPORTS = path.resolve(__dirname, '..', '..', 'collector', 'resources', 'reports');
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-loc-'));
-for (const f of ['library.html', 'echarts.min.js']) fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f));
+for (const f of ['library.html', 'echarts.min.js', 'echarts-dark-theme.js']) fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f));
 fs.mkdirSync(path.join(ROOT, 'history'), { recursive: true });
 for (const f of fs.readdirSync(path.join(__dirname, 'fixtures_history'))) {
   fs.copyFileSync(path.join(__dirname, 'fixtures_history', f), path.join(ROOT, 'history', f));

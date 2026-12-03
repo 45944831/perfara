@@ -20,9 +20,12 @@
   <script src="echarts.min.js"></script>
   <script>
     if (typeof echarts === 'undefined') {
-      document.write('<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"><\/script>');
+      document.write('<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"><\/script>');
     }
   </script>
+  <!-- echarts 6.0 重写了内置 dark 主题（背景纯黑/配色全换）；加载 5.x 定义覆盖回去。
+       perf2.html 已停用、不随包分发，这里仅保持一致，避免手工打开时视觉与 perf.html 不同。 -->
+  <script src="echarts-dark-theme.js"></script>
   <script>
     if (typeof echarts === 'undefined') {
       window.echarts = {

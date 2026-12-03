@@ -55,7 +55,7 @@ function payload(n) {
 let server, browser, tmp;
 async function start() {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara_stress_'));
-  for (const f of ['perf.html', 'echarts.min.js', 'library.html']) {
+  for (const f of ['perf.html', 'echarts.min.js', 'echarts-dark-theme.js', 'library.html']) {
     const src = path.join(REPORTS, f);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(tmp, f));
   }

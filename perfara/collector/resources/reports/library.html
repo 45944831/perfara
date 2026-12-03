@@ -7,9 +7,12 @@
 <script src="echarts.min.js"></script>
 <script>
   if (typeof echarts === 'undefined') {
-    document.write('<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"><\/script>');
+    document.write('<script src="https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js"><\/script>');
   }
 </script>
+<!-- echarts 6.0 重写了内置 dark 主题（背景变纯黑、配色全换）；加载 5.x 的 dark
+     定义覆盖回去，保持报告库的图表视觉与升级前一致。文件缺失时仅退回 6.x 风格。 -->
+<script src="echarts-dark-theme.js"></script>
 <script>
   /**
    * 全文件唯一的 HTML 转义实现（C-03，与 perf.html 同款）。

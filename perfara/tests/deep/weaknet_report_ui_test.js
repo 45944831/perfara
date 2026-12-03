@@ -121,6 +121,7 @@ function clockOf(ms) {
 async function main() {
   const html = fs.readFileSync(path.join(REPORTS, 'perf.html'), 'utf-8');
   fs.copyFileSync(path.join(REPORTS, 'echarts.min.js'), path.join(OUT, 'echarts.min.js'));
+  fs.copyFileSync(path.join(REPORTS, 'echarts-dark-theme.js'), path.join(OUT, 'echarts-dark-theme.js'));
   const fileUrl = (p) => 'file:///' + p.replace(/\\/g, '/');
   fs.mkdirSync(SHOTS_OUT, { recursive: true });
 

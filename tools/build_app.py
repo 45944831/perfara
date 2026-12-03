@@ -45,13 +45,15 @@ EXCLUDE_FILES = {
     'psetsdoc.md',
 }
 
-# echarts：运行期只用 dist/echarts.min.js（script 标签直引，不走 require），
-# 其余 dist/*.js、lib/、theme/、i18n/、extension/、ssr/ 全不需要。
+# echarts：运行期只用 dist/echarts.min.js（script 标签直引，不走 require）
+# 与 theme/dark.js（5.x 暗色主题，覆盖 6.x 重写后的纯黑内置主题，
+# 见 renderer/echarts-loader.js）；其余 dist/*.js、lib/、i18n/、extension/、ssr/ 全不需要。
 ECHARTS_KEEP = {
     'node_modules/echarts/package.json',
     'node_modules/echarts/index.js',
     'node_modules/echarts/dist/echarts.min.js',
     'node_modules/echarts/dist/package.json',
+    'node_modules/echarts/theme/dark.js',
 }
 
 # 整包剔除的目录前缀。
@@ -85,11 +87,15 @@ def is_excluded(rel):
     for pref in EXCLUDE_PREFIXES:
         if rel.startswith(pref):
             return '目录 ' + pref.rstrip('/').split('/')[-1]
-    # echarts 白名单：只有 KEEP 里的文件进包，其余全剔（含 lib/ theme/ dist 其它构建产物）
-    if parts[0] == 'node_modules' and len(parts) > 1 and parts[1] == 'echarts':
+    # node_modules 按白名单放行：运行期只用 ECHARTS_KEEP 里这几个文件（4 个渲染页
+    # 用 script 标签直引 echarts，全仓没有第三方 require）。
+    # 为什么是白名单：npm install 会把 devDependencies 的整棵依赖树铺进来
+    # （electron / playwright-core / undici / @types / semver …，上千个文件、几十 MB），
+    # 按黑名单逐个挡，下次新增一个 devDependency 就又漏进包里。这里只认 KEEP。
+    if parts[0] == 'node_modules' and len(parts) > 1:
         if rel in ECHARTS_KEEP:
             return None
-        return 'echarts 未使用文件'
+        return 'node_modules 非运行期依赖'
     if rel in EXCLUDE_FILES:
         return '文档'
     ext = os.path.splitext(rel)[1].lower()

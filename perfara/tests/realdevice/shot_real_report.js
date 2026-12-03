@@ -10,7 +10,7 @@ const REPORTS = path.resolve(__dirname, '..', '..', 'collector', 'resources', 'r
 const OUT = process.argv[2] || path.join(os.tmpdir(), 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-shot-'));
-for (const f of ['perf.html', 'echarts.min.js']) fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f));
+for (const f of ['perf.html', 'echarts.min.js', 'echarts-dark-theme.js']) fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f));
 const EDGE = require('../browser.js')();
 const MIME = { '.html': 'text/html', '.js': 'text/javascript' };
 

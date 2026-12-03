@@ -170,7 +170,7 @@ async function main() {
   // ── C perf.html ───────────────────────────────────────────────────────────
   console.log('[C] perf.html：payload.metricOrder 驱动报告顺序');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-order-'));
-  for (const f of ['perf.html', 'echarts.min.js']) fs.copyFileSync(path.join(REPORTS, f), path.join(tmp, f));
+  for (const f of ['perf.html', 'echarts.min.js', 'echarts-dark-theme.js']) fs.copyFileSync(path.join(REPORTS, f), path.join(tmp, f));
   const srvRep = serve(tmp);
   await new Promise(r => srvRep.listen(0, '127.0.0.1', r));
   const repPort = srvRep.address().port;

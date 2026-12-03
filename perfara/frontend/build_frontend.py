@@ -2,12 +2,12 @@
 """SPA 产物构建 / 记录 / 校验（frontend/ 只有构建产物，源码不在本仓库）。
 
 背景见 BUILD.md：本仓库不含 Vue/Vite SPA 源码，也不含 dist/ 的版本控制副本，
-dist/ 由外部源码检出后构建、再用 4 个 patch-spa-*.js 后处理得到。本脚本把这套
+dist/ 由外部源码检出后构建、再用 5 个 patch-spa-*.js 后处理得到。本脚本把这套
 流程固化下来，并记录产物清单与哈希用于版本锁定。
 
 子命令：
     build    从 PERFARA_SPA_SRC 指向的源码检出目录构建（npm ci && npm run build），
-             复制产物到 dist/，依次应用 4 个 patch，最后写 build-info.json。
+             复制产物到 dist/，依次应用 5 个 patch，最后写 build-info.json。
     record   不构建、不改动 dist/，只清点现有产物并写 build-info.json
              （明确标注「仅记录现有产物快照，未从源码构建」）。
     verify   按 build-info.json 校验 dist/ 产物哈希是否一致。
@@ -28,12 +28,14 @@ DIST = os.path.join(HERE, "dist")
 INDEX = os.path.join(DIST, "index.html")
 BUILD_INFO = os.path.join(HERE, "build-info.json")
 
-# 应用顺序：先补 favicon / 去外链 / 加署名，最后跑绑死产物文件名的 bundle 补丁。
+# 应用顺序：先补 favicon / 去外链 / 加署名，再跑绑死产物文件名的 bundle 补丁，
+# 最后修内联 echarts 的 Lines tooltip XSS（与前面几项无耦合，放末位避免锚点被前序补丁扰动）。
 PATCHES = (
     "patch-spa-favicon.js",
     "patch-spa-offline-fonts.js",
     "patch-spa-attribution.js",
     "patch-spa-metric-config.js",
+    "patch-spa-echarts-lines-xss.js",
 )
 
 
@@ -158,7 +160,7 @@ def cmd_build(args):
 
     info = _write_info(
         "build",
-        "由 PERFARA_SPA_SRC 检出目录执行 npm ci / npm run build 后应用 4 个 patch 生成。",
+        "由 PERFARA_SPA_SRC 检出目录执行 npm ci / npm run build 后应用 5 个 patch 生成。",
     )
     print(f"[build] 产物 {info['artifact_count']} 个 / {info['artifact_bytes_total']} 字节，已写入 build-info.json")
     return 0
@@ -170,7 +172,8 @@ def cmd_record(args):
         return 2
     info = _write_info(
         "record-existing-artifacts",
-        "SPA 源码不在本仓库；本次仅记录现有 dist/ 产物快照，未从源码构建、未改动任何产物。",
+        "SPA 源码不在本仓库；本次仅记录现有 dist/ 产物快照，未从源码构建，"
+        "也不会自动应用 patch（改产物前请先手动跑 patch-spa-*.js，再用 record 锁哈希）。",
     )
     print(f"[record] 产物 {info['artifact_count']} 个 / {info['artifact_bytes_total']} 字节")
     print(f"[record] 已写入 {BUILD_INFO}")
@@ -205,7 +208,7 @@ def cmd_verify(args):
 def main():
     ap = argparse.ArgumentParser(description="Perfara SPA 产物构建 / 记录 / 校验（源码不在本仓库）")
     sub = ap.add_subparsers(dest="cmd")
-    sub.add_parser("build", help="从 PERFARA_SPA_SRC 构建并应用 4 个 patch")
+    sub.add_parser("build", help="从 PERFARA_SPA_SRC 构建并应用 5 个 patch")
     sub.add_parser("record", help="仅记录现有 dist/ 产物快照，不构建")
     sub.add_parser("verify", help="校验 dist/ 产物与 build-info.json 是否一致")
     args = ap.parse_args()

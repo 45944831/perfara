@@ -29,6 +29,9 @@ perfara/collector/**
 !perfara/collector/resources/
 !perfara/collector/resources/reports/
 !perfara/collector/resources/reports/*.html
+# 报告页暗色主题定义（我们自己的源文件，5KB；echarts.min.js 是第三方库不入库，
+# 但这个文件必须入库 —— 否则干净 checkout 打不出包，报告页也会退回 6.x 纯黑主题）
+!perfara/collector/resources/reports/echarts-dark-theme.js
 
 # 旁路取证片段：单文件 1~8MB，且含真实包名与设备时间线，不入库
 *.perfetto-trace
@@ -64,6 +67,8 @@ release/交付_*/
 # 绝不能进公开仓库；源码与测试资产在别处，这些只是本地验证现场。
 release/_unpacked_*/
 release/_sensor_audit_*/
+# 发布验证临时目录：最终 zip + 解包后的 538MB 交付树（含本机验证现场），只用于发布前真机测试
+release/_p3/
 # 根目录散落的过程截图（各阶段验证用，归档在 F 盘）
 /*.png
 

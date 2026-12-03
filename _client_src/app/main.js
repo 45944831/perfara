@@ -2295,26 +2295,43 @@ function readReportPayload(id) {
  * @param {string} ecPath echarts.min.js 路径
  * @returns {{ html: string, inlined: boolean }}
  */
-function inlineEcharts(html, ecPath) {
+function inlineEcharts(html, ecPath, themePath) {
   if (!fs.existsSync(ecPath)) {
     // 本地没有 echarts：交给模板自带的 CDN 兜底，不改动 HTML
     return { html, inlined: false };
   }
-  const ec = fs.readFileSync(ecPath, 'utf8').replace(/<\/script/gi, '<\\/script');
+  const esc = (s) => s.replace(/<\/script/gi, '<\\/script');
+  const ec = esc(fs.readFileSync(ecPath, 'utf8'));
   const inlineTag = '<script>\n' + ec + '\n</script>';
 
+  // 暗色主题必须跟着一起内联：echarts 6.0 重写了内置 dark 主题（背景纯黑），
+  // 不内联的话导出的单文件报告会退回纯黑背景；而且模板里对
+  // echarts-dark-theme.js 的引用在 file:// 下会 404，控制台一片红。
+  const themeJs = (themePath && fs.existsSync(themePath))
+    ? esc(fs.readFileSync(themePath, 'utf8'))
+    : '';
+  const themeTag = themeJs ? '<script>\n' + themeJs + '\n</script>' : '';
+  const THEME_TAG = '<script src="echarts-dark-theme.js"></script>';
+
   // ① 标签式：替换 src="echarts.min.js"
-  const EC_TAG = '<script src="echarts.min.js"></script>';
-  if (html.includes(EC_TAG)) {
-    // 用函数式替换，避免 echarts 源码里的 $& / $' 等被当成替换模式
-    return { html: html.replace(EC_TAG, () => inlineTag), inlined: true };
+  if (html.includes('<script src="echarts.min.js"></script>')) {
+    let out = html.replace('<script src="echarts.min.js"></script>', () => inlineTag);
+    if (themeTag && out.includes(THEME_TAG)) {
+      // library.html 走这条：外链换成内联，避免同一份主题内联两次
+      out = out.replace(THEME_TAG, () => themeTag);
+    } else if (themeTag) {
+      // 老模板没有主题外链：紧跟在 echarts 后面补一段
+      out = out.replace(inlineTag, () => inlineTag + '\n' + themeTag);
+    }
+    return { html: out, inlined: true };
   }
 
   // ② 异步加载器式：插到 </head> 之前
   const headEnd = html.indexOf('</head>');
   if (headEnd >= 0) {
+    const block = inlineTag + (themeTag ? '\n' + themeTag : '');
     return {
-      html: html.slice(0, headEnd) + inlineTag + '\n' + html.slice(headEnd),
+      html: html.slice(0, headEnd) + block + '\n' + html.slice(headEnd),
       inlined: true,
     };
   }
@@ -2346,7 +2363,7 @@ async function buildSharedReportHtml(id) {
   let html = fs.readFileSync(tpl, 'utf8');
 
   // 1) 内联 echarts（本地文件优先；缺失则保留模板里的 CDN 兜底）
-  const ec = inlineEcharts(html, ecPath);
+  const ec = inlineEcharts(html, ecPath, path.join(dir, 'echarts-dark-theme.js'));
   html = ec.html;
 
   // 2) 内联报告数据：移除「data.js / history/<id>.js」的外部加载
@@ -2554,7 +2571,7 @@ function buildSharedCompareHtml(ids) {
   let html = fs.readFileSync(tplPath, 'utf8');
 
   // 1) 内联 echarts（标签式与异步加载器式都兼容，见 inlineEcharts 注释）
-  const ec = inlineEcharts(html, ecPath);
+  const ec = inlineEcharts(html, ecPath, path.join(dir, 'echarts-dark-theme.js'));
   html = ec.html;
 
   // 2) 用参与对比的这几条索引替换外部的 history/index.js

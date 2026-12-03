@@ -93,7 +93,7 @@ const HOOK = `
 let server, browser, tmp;
 async function createServer() {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara_e2e_'));
-  for (const f of ['perf.html', 'echarts.min.js']) {
+  for (const f of ['perf.html', 'echarts.min.js', 'echarts-dark-theme.js']) {
     const src = path.join(REPORTS, f);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(tmp, f));
   }

@@ -7,7 +7,7 @@
 - `dist/`：Vue + Vite 的构建产物（`index.html`、favicon、`assets/` 下带内容哈希的 JS/CSS）。
   它被 `perfara/.gitignore` 的 `dist/` 规则排除，**不入库**；磁盘上的这份是运行/打包时直接使用的产物。
 - `favicon/`：三个图标源文件（patch 会复制进 `dist/`）。
-- 4 个 `patch-spa-*.js`：入库的**后处理脚本**，构建产物每次重建后都要重新应用。
+- 5 个 `patch-spa-*.js`：入库的**后处理脚本**，构建产物每次重建后都要重新应用。
 - `build_frontend.py` / `build-info.json` / 本文件：构建流程、产物锁定与说明。
 
 SPA 源码在上游 Vue/Vite 项目（开源署名见 `patch-spa-attribution.js`），由维护者在仓库外单独检出。
@@ -22,6 +22,7 @@ SPA 源码在上游 Vue/Vite 项目（开源署名见 `patch-spa-attribution.js`
 | index.html 的外链字体剥离 | `patch-spa-offline-fonts.js`（改由系统字体栈回退，保证离线可用） |
 | 开源署名 | `patch-spa-attribution.js` 注入 |
 | bundle 功能适配 | `patch-spa-metric-config.js`（metricConfig 关闭组、对比/趋势空图隐藏、采集参数顺序） |
+| 内联 echarts 安全修复 | `patch-spa-echarts-lines-xss.js`（Lines 系列 tooltip 转义，对齐 echarts 6.1.0） |
 
 源码检出目录通过环境变量 `PERFARA_SPA_SRC` 指定；若 Vite 输出目录不是默认的 `dist/`，
 用 `PERFARA_SPA_DIST` 指定。工具链可用 `PERFARA_NODE` / `PERFARA_NPM` 覆盖。
@@ -32,7 +33,7 @@ SPA 源码在上游 Vue/Vite 项目（开源署名见 `patch-spa-attribution.js`
 # 1) 指向外部 SPA 源码检出目录（本仓库不含它）
 export PERFARA_SPA_SRC=/path/to/spa-checkout
 
-# 2) 构建 + 复制产物 + 应用 4 个 patch + 写 build-info.json
+# 2) 构建 + 复制产物 + 应用 5 个 patch + 写 build-info.json
 python perfara/frontend/build_frontend.py build
 
 # 或：源码缺失时只想锁定现有产物（不构建、不改动 dist/）
@@ -46,16 +47,19 @@ python perfara/frontend/build_frontend.py verify
 不会联网、不会伪造构建、不会改动 `dist/`。这是刻意的：产物没法凭空生成，缺源码就必须说清楚。
 
 `build` 内部依次执行：`npm ci` → `npm run build` → 覆盖式复制产物到 `dist/`（**不删除**
-`dist/` 里的既有文件，避免误删本地产物；如需全新产物请自行先清理）→ 按下列顺序跑 4 个 patch。
+`dist/` 里的既有文件，避免误删本地产物；如需全新产物请自行先清理）→ 按下列顺序跑 5 个 patch。
 
-### 4 个 patch 的应用顺序
+### 5 个 patch 的应用顺序
 
 1. `patch-spa-favicon.js` —— 复制图标并在 `index.html` 注入 `<link>`（幂等）。
 2. `patch-spa-offline-fonts.js` —— 剥离 `fonts.googleapis.com / fonts.gstatic.com` 外链（幂等，支持 `--check`）。
 3. `patch-spa-attribution.js` —— 注入顶部署名（幂等，支持 `--check`）。
 4. `patch-spa-metric-config.js` —— 给 bundle 注入 4 处补丁并做 `node --check`（幂等）。
+5. `patch-spa-echarts-lines-xss.js` —— 修内联 echarts 的 Lines 系列 tooltip XSS
+   （CVE-2026-45249 / GHSA-fgmj-fm8m-jvvx，幂等，支持 `--check`）。
 
-前 3 个只改 `index.html`，互不冲突；第 4 个改 `assets/*.js`，放最后。
+前 3 个只改 `index.html`，互不冲突；后 2 个改 `assets/*.js`，放最后。
+第 5 个必须在第 4 个之后：它按「全 bundle 唯一」匹配锚点，前序补丁若插入同形代码会让锚点不唯一。
 
 ## 已知陷阱（版本锁定的重点）
 
@@ -70,7 +74,7 @@ python perfara/frontend/build_frontend.py verify
 
 - `toolchain.node` / `toolchain.npm`：构建/记录时探测到的版本；
 - `artifacts[]`：`dist/` 下每个产物的相对路径、字节数、sha256；
-- `patches[]`：4 个 patch 脚本的字节数与 sha256（即「patch 版本」）；
+- `patches[]`：5 个 patch 脚本的字节数与 sha256（即「patch 版本」）；
 - `generated_at`（UTC）、`mode`、`note`：生成时间与本次是 `build` 还是
   `record-existing-artifacts`（后者明确标注「仅记录现有产物快照，未从源码构建」）。
 

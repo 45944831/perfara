@@ -15,6 +15,7 @@
  * 用法: node round2_realdevice.js <deviceId> [packageName] [拍数]
  */
 const path = require('path');
+const { execFile } = require('child_process');
 const ADB = require(path.resolve(__dirname, '..', '..', '..', '_client_src', 'app', 'src', 'adb.js'));
 
 const D = process.argv[2];
@@ -41,6 +42,18 @@ const isNum = v => typeof v === 'number' && Number.isFinite(v);
 
   // 预热：确保 SurfaceFlinger timestats 已启用
   await ADB.getFps(D, PKG, () => {}, 1000).catch(() => {});
+
+  // 本用例验的是「FPS 通道能否命中」，前提是应用此刻真的在出新帧。
+  // 静态页面/前一用例 force-stop 之后即使进程还在也可能一路 none，
+  // 于是这里像 e2e_realdevice 一样持续驱动滑动，不让结果依赖前面跑了什么。
+  let swipeDir = 1;
+  const swipeTimer = setInterval(() => {
+    const from = swipeDir > 0 ? 1600 : 700;
+    const to = swipeDir > 0 ? 700 : 1600;
+    execFile('adb', ['-s', D, 'shell', 'input', 'swipe', '540', String(from), '540', String(to), '240'],
+      { timeout: 6000 }, () => {});
+    swipeDir = -swipeDir;
+  }, 500);
 
   const rows = [];
   for (let i = 0; i < N; i++) {
@@ -105,6 +118,7 @@ const isNum = v => typeof v === 'number' && Number.isFinite(v);
     rows.every(r => !r.fps || r.fps.jank == null || (isNum(r.fps.jank) && r.fps.jank >= 0)),
     rows.map(r => r.fps && r.fps.jank));
 
+  clearInterval(swipeTimer);
   console.log(`\n===== 结果: ${pass} PASS / ${fail} FAIL =====`);
   if (FAILED.length) console.log('失败项:\n   - ' + FAILED.join('\n   - '));
   process.exit(fail ? 1 : 0);

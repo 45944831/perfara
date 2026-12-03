@@ -15,7 +15,7 @@ const pw = require('playwright-core');
 const REPORTS = path.resolve(__dirname, '..', '..', 'collector', 'resources', 'reports');
 // 临时工作目录：library.html + echarts + 归档夹具（history/）
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'perfara-lib-'));
-for (const f of ['library.html', 'echarts.min.js']) {
+for (const f of ['library.html', 'echarts.min.js', 'echarts-dark-theme.js']) {
   fs.copyFileSync(path.join(REPORTS, f), path.join(ROOT, f));
 }
 fs.mkdirSync(path.join(ROOT, 'history'), { recursive: true });

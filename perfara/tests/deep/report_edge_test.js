@@ -105,6 +105,8 @@ const CASES = [
   const html = fs.readFileSync(path.join(REPORTS, 'perf.html'), 'utf-8');
   // echarts.min.js 放同目录，模板相对路径即可解析（与产品一致）
   fs.copyFileSync(path.join(REPORTS, 'echarts.min.js'), path.join(OUT, 'echarts.min.js'));
+  // 暗色主题同理：缺这个文件 perf.html 会退回 echarts 6.x 的纯黑内置主题，与产品不一致
+  fs.copyFileSync(path.join(REPORTS, 'echarts-dark-theme.js'), path.join(OUT, 'echarts-dark-theme.js'));
 
   console.log('===== 报告渲染边界测试 =====\n');
 

@@ -36,7 +36,7 @@ function check(name, cond, detail) {
 console.log('=== SPA patch 静态守卫 ===');
 check('build-info schema=1', INFO.schema === 1);
 check('记录 patch 应用顺序', Array.isArray(INFO.patch_application_order)
-  && INFO.patch_application_order.length === 4);
+  && INFO.patch_application_order.length === 5);
 
 for (const rec of INFO.patches || []) {
   const p = path.join(FRONTEND, rec.file);
@@ -61,6 +61,37 @@ if (fs.existsSync(mcPath)) {
   check('metric-config patch 隐藏指标卡', /card-fps/.test(src) && /kk\.style\.display="none"/.test(src));
   check('metric-config patch 处理 Compare/Trend bundle',
     /Compare-/.test(src) && /Trend-/.test(src));
+}
+
+// echarts Lines tooltip XSS 补丁：必须能把「未转义的 return s」换成 markup，
+// 且不能顺手改坏另一分支（fromName/toName 拼 ' > ' 的那条）。
+const xssPath = path.join(FRONTEND, 'patch-spa-echarts-lines-xss.js');
+if (fs.existsSync(xssPath)) {
+  const src = fs.readFileSync(xssPath, 'utf8');
+  check('echarts-xss patch 有幂等 MARK', /perfara-echarts-lines-xss-patch-v1/.test(src));
+  check('echarts-xss patch 锚定未转义分支', /if\(s\)return s;/.test(src));
+  check('echarts-xss patch 改用转义 markup',
+    /if\(s\)return cr\("nameValue",\{name:s\}\);/.test(src));
+  check('echarts-xss patch 支持 --check', /--check/.test(src));
+  check('echarts-xss patch 锚点唯一性校验', /hits !== 1/.test(src));
+}
+
+// dist/ 不入库：干净 checkout / CI 里没有产物，跳过；本地有产物时必须确认「已修复的产物」，
+// 否则会出现「patch 脚本改了、dist 还是旧的」这种最隐蔽的漏修。
+const ASSETS = path.join(FRONTEND, 'dist', 'assets');
+if (fs.existsSync(ASSETS)) {
+  const bundles = fs.readdirSync(ASSETS).filter((f) => /^index-.*\.js$/.test(f));
+  check('dist 存在主 bundle', bundles.length > 0, 'assets/index-*.js 缺失');
+  let vuln = 0;
+  let fixed = 0;
+  for (const f of bundles) {
+    const body = fs.readFileSync(path.join(ASSETS, f), 'utf8');
+    vuln += (body.match(/if\(s\)return s;/g) || []).length;
+    if (body.includes('perfara-echarts-lines-xss-patch-v1')) fixed++;
+  }
+  check('dist bundle 无 Lines 未转义分支', vuln === 0, '仍发现 ' + vuln + ' 处 if(s)return s;');
+  check('dist bundle 已应用 echarts-xss patch', fixed === bundles.length,
+    fixed + '/' + bundles.length + ' 个 bundle 带 patch 标记');
 }
 
 console.log('\n结果: ' + pass + ' PASS / ' + fail + ' FAIL');

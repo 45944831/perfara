@@ -17,6 +17,7 @@ from ._common import (
     _MAX_SQLITE_INT, _filter_test_runs_by_uid, _uid_owns_test_row,
     _parse_query_date_day, _effective_project_display_name,
     _project_effective_display_eq_col, _resolve_trend_project_name,
+    share_token_matches,
 )
 
 router = APIRouter()
@@ -242,7 +243,8 @@ def get_test_detail(
         raise HTTPException(status_code=404, detail="Test not found")
 
     expected_token = getattr(test, "share_md5", None)
-    token_ok = bool(testid) and bool(expected_token) and str(testid) == expected_token
+    # P3-1：恒定时间比较，避免逐字节耗时差泄漏 token 前缀。
+    token_ok = share_token_matches(testid, expected_token)
 
     if uid is None:
         if not token_ok:

@@ -167,6 +167,7 @@ REPORTS_ALLOW = {
     'perf.html',        # 报告页
     'library.html',     # 报告库 / 多报告对比
     'echarts.min.js',   # build_app.py 从 node_modules/echarts/dist 拷入
+    'echarts-dark-theme.js',  # 5.x 暗色主题定义，覆盖 6.x 重写后的纯黑内置 dark
     # perf2.html 不在列：源码保留（schema_version_test.js 仍在守卫它的口径版本），
     # 但已停用，不再随包分发（S-03）。
 }
@@ -306,9 +307,31 @@ def write_backend_version(ver):
         f.write(new_text)
 
 
+def ensure_echarts_asset(src):
+    """echarts.min.js 是第三方库（1.1MB）、不入库，干净 checkout 里必然没有。
+
+    以前只校验「文件在不在」，缺了就直接中止，但没告诉人从哪补 —— 实际做法是
+    手工从 node_modules 拷一份，换台机器就卡住。这里改成自动补齐：版本由
+    `_client_src/app/package.json` 锁定，与 reports/echarts-dark-theme.js 配套。
+    """
+    dst = os.path.join(src, REPORTS_DIR, 'echarts.min.js')
+    if os.path.exists(dst):
+        return
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    cand = os.path.join(root, '_client_src', 'app', 'node_modules',
+                        'echarts', 'dist', 'echarts.min.js')
+    if not os.path.isfile(cand):
+        sys.exit('  错误：缺少 reports/echarts.min.js，node_modules 里也没有；'
+                 '请先在 _client_src/app 执行 npm ci')
+    import shutil
+    shutil.copy2(cand, dst)
+    print('  已从 node_modules 补入 echarts.min.js（%d B）' % os.path.getsize(dst))
+
+
 def check_reports_assets(src):
     """白名单是「放行清单」，名字写错就会把交付资源一起挡掉（页面直接 404）。
     打包前先确认这几个文件真的在，缺一个就中止，别等用户打开报告页才发现。"""
+    ensure_echarts_asset(src)
     miss = sorted(n for n in REPORTS_ALLOW
                   if not os.path.exists(os.path.join(src, REPORTS_DIR, n)))
     if miss:

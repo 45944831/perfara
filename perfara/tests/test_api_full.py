@@ -245,6 +245,24 @@ def main():
         new_id = j.get("id")
     _record(bool(new_id), "W05b upload returns id", c, 200, str(j)[:120])
 
+    # P3-7：para1 / para2 长度上限（与 models.TestRun 的列宽 128 / 256 对齐）。
+    # 超长必须被入口挡下：SQLite 不强制 VARCHAR 长度，放进去会原样落库。
+    call("POST", "/api/upload?uid=%s&para2=%s" % (throwaway, "x" * 257),
+         "W05c para2 too long->400", 400, body=payload)
+    call("POST", "/api/upload?uid=%s&para1=%s" % (throwaway, "x" * 129),
+         "W05d para1 too long->400", 400, body=payload)
+
+    # P3-1：分享令牌改恒定时间比较后，对外行为必须完全不变 ——
+    # 正确令牌可读、错误令牌 404、非 ASCII 令牌 404（不能因 hmac 抛 TypeError 变 500）。
+    token = j.get("md5") if isinstance(j, dict) else None
+    if token and new_id:
+        call("GET", f"/api/tests/{new_id}?testid={token}", "W05e share token ok->200", 200)
+        call("GET", f"/api/tests/{new_id}?testid=t{'0' * 30}", "W05f wrong token->404", 404)
+        call("GET", f"/api/tests/{new_id}?testid=%E6%B5%8B%E8%AF%95", "W05g non-ascii token->404", 404)
+        call("GET", f"/api/tests/{new_id}", "W05h no token no uid->404", 404)
+    else:
+        _skip("W05e/f/g/h share token", "上传响应未返回 md5 字段或 id")
+
     if new_id:
         # 新 uid 能列出自己的数据
         c, j, _ = call("GET", f"/api/tests?uid={throwaway}&page=1&page_size=50", "W06 list own data->200", 200)

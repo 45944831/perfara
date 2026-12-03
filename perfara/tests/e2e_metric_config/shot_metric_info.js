@@ -36,6 +36,7 @@ const payload = {
 async function main() {
   fs.writeFileSync(path.join(OUT, 'perf.html'), fs.readFileSync(path.join(REPORTS, 'perf.html')));
   fs.copyFileSync(path.join(REPORTS, 'echarts.min.js'), path.join(OUT, 'echarts.min.js'));
+  fs.copyFileSync(path.join(REPORTS, 'echarts-dark-theme.js'), path.join(OUT, 'echarts-dark-theme.js'));
   fs.copyFileSync(path.join(REPORTS, 'library.html'), path.join(OUT, 'library.html'));
   fs.mkdirSync(path.join(OUT, 'history'), { recursive: true });
   for (const f of fs.readdirSync(FIX)) fs.copyFileSync(path.join(FIX, f), path.join(OUT, 'history', f));

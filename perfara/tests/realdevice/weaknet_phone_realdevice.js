@@ -185,6 +185,23 @@ async function maskSerial(page) {
 
 (async () => {
   if (!SERIAL) throw new Error('缺少 PERFARA_TEST_SERIAL');
+
+  // 设备能力探测：USB 接管的前提是 adb shell 能写 global settings。OPPO/部分 ROM
+  // 默认收回 shell 的 WRITE_SECURE_SETTINGS，写代理必然 SecurityException，后面
+  // 「隧道/限速/还原」全部断言都失去前提（还会因为等待代理生效而长时间挂起）。
+  // 这种情况按仓库惯例显式 SKIP —— 不谎报 PASS，也不把环境限制伪装成产品回归。
+  const PROBE_PROXY = '127.0.0.1:18888';
+  adb('shell', 'settings', 'put', 'global', 'http_proxy', PROBE_PROXY);
+  const canWriteProxy = adb('shell', 'settings', 'get', 'global', 'http_proxy').trim() === PROBE_PROXY;
+  adb('shell', 'settings', 'delete', 'global', 'http_proxy');
+  if (!canWriteProxy) {
+    console.log('===== 真机接管专项: SKIP');
+    console.log('  设备 ROM 拒绝 adb 写系统代理（WRITE_SECURE_SETTINGS），无法建立手机侧代理。');
+    console.log('  需在开发者选项开启「USB 调试（安全设置）/禁止权限监控」后重跑；');
+    console.log('  这是设备能力限制，不代表产品缺陷。');
+    process.exit(0);
+  }
+
   fs.mkdirSync(SHOTS, { recursive: true });
   const t0 = Date.now();
 

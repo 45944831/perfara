@@ -190,6 +190,7 @@ async function reportGallery(browser) {
   console.log('[perf.html] 本地报告画廊');
   const html = fs.readFileSync(path.join(REPORTS, 'perf.html'), 'utf-8');
   fs.copyFileSync(path.join(REPORTS, 'echarts.min.js'), path.join(OUT, 'echarts.min.js'));
+  fs.copyFileSync(path.join(REPORTS, 'echarts-dark-theme.js'), path.join(OUT, 'echarts-dark-theme.js'));
   for (let i = 0; i < 3; i++) {
     fs.writeFileSync(path.join(OUT, `shot${i}.jpg`), PNG_1x1);
     fs.writeFileSync(path.join(OUT, `thumb${i}.jpg`), PNG_1x1);

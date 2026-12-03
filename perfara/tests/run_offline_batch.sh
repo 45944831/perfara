@@ -144,6 +144,18 @@ run_py "electron_version_guard" perfara/tests/electron_version_guard_test.py
 run_node "crash_log"            crash_log_test.js
 # Q-3：SPA patch 脚本 hash / 结构守卫（dist 不入库，CI 只能静态验证）
 run_node "patch_spa_static"     patch_spa_static_test.js
+# 发布闸门 check_spa_dist_patched.py 的负向测试：产物被换回旧版 / patch 漏跑时必须 FAIL
+run_py "spa_dist_guard"         perfara/tests/spa_dist_patched_guard_test.py
+# P3 加固回归：分享 token 恒定时间比较 / 列表计数索引 / para1·para2 长度上限 /
+# 上传上限环境变量健壮回退。需要 sqlalchemy（导入 backend），同样用 venv。
+echo "============================================================"
+echo ">>> [p3_hardening] (venv python)"
+echo "============================================================"
+"$PY_VENV" perfara/tests/p3_hardening_test.py > "$RUNLOG" 2>&1
+_code=$?
+tail -20 "$RUNLOG"
+_emit "p3_hardening" "$_code"
+
 # Q-4：parsers 纯函数表驱动（category 来源/冲突 + 非有限数递归清洗）
 # 需要 sqlalchemy，必须用装了依赖的 venv（$PY 是裸系统 Python）。
 echo "============================================================"

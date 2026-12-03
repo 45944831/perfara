@@ -89,6 +89,15 @@ function stopStress(pids) {
     }
   }
 
+  // 归一化被测应用状态：批处理里前一套用例可能把 Chrome 留在高刷渲染态，
+  // 本轮首段采样会冲出 120Hz 面板 ×1.1 的上限（实测 139fps），被「fps 上限合理」
+  // 误判成采集缺陷。单跑时先 force-stop 再测是 41/0，所以把这一步固化进测试自身，
+  // 避免结果依赖「前面跑了什么」。
+  try {
+    execFileSync('adb', ['-s', DEVICE, 'shell', 'am', 'force-stop', PKG],
+      { encoding: 'utf8', timeout: 10000, stdio: 'pipe' });
+  } catch (_) {}
+
   // ───── 阶段 A：全参数采集（中途加压） ─────────────────────────────────────
   console.log('-- A. 全参数连续采集 --');
   const c = new Collector(DEVICE, PKG, 1000);
