@@ -3,22 +3,28 @@
 ![Platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Windows-blue)
 ![Offline](https://img.shields.io/badge/offline-100%25%20local-success)
 ![Release](https://img.shields.io/github/v/release/45944831/perfara)
+![CI](https://github.com/45944831/perfara/actions/workflows/ci.yml/badge.svg)
 
 **完全离线的移动端 / PC 端性能测试工具**，对标 PerfDog，并补充 iOS 渲染管线专项数据。
 
 采集全程走本地 USB（或局域网 adb）直连设备，报告在本地看板与单文件 HTML 中查看——
 **不登录账号、不上传数据、不依赖任何云服务**，装好即用，断网也能跑。
 
+> **当前版本 v2.3（2026-12-03）**：审计遗留项全部收口 —— 图表依赖 echarts 升至 6.1.0（三处生效点，
+> 含 SPA 内联包补丁，视觉差异 0.46%）、P3 四项低危加固、发布闸门扩到 9 道；
+> 真机全量 18 套用例 `exit=0`（弱网手机接管按设备能力 SKIP）。
+
 [下载最新版](https://github.com/45944831/perfara/releases/latest) ·
 [操作手册](docs/操作手册-采集与报告.md) ·
-[更新日志](docs/更新日志.md)
+[更新日志](docs/更新日志.md) ·
+[文档索引](docs/README.md)
 
 ---
 
 ## 快速开始
 
 1. 到 [Releases](https://github.com/45944831/perfara/releases) 下载最新便携版
-   （当前 `Perfara_Portable_20261120_v2.1.zip`，约 212 MB；**exe 与 zip 不入库**，只在这里分发）
+   （当前 `Perfara_v2.3.zip`，约 270 MB；**exe 与 zip 不入库**，只在这里分发）
 2. 解压到任意目录（路径不要含特殊字符），双击 **`Perfara.exe`**
 3. 启动器自动拉起本地看板（`127.0.0.1:8000`）与采集客户端
 4. 手机开启 USB 调试 → 客户端选设备、选应用 → 点「开始」
@@ -40,7 +46,8 @@
 | **会话级指标（v1.9）** | 冷启动耗时（`am start -W` 的 TotalTime/WaitTime）、本轮 ANR / 崩溃次数（采集前后差集，只算应用自身进程）；进程已在后台仅切前台时不产冷启动指标 |
 | **系统指标** | CPU（系统 / 进程 / 核心频率 / 限频）、内存分项、网络上下行、GPU 使用率与温度、机身温度、电池、磁盘 I/O、上下文切换、线程数；温度按 AOSP `mType` 强制枚举跨品牌统一归类，外壳 / 结温副标题稳定有值（不再空白） |
 | **弱网测试** | 随包内置 WeakNet 引擎（v1.1.24）：17 个内置场景 + 出厂 5 支自定义场景 + 17 项自定义参数 + 弱网组合；可限本机、USB 接管手机或同 Wi-Fi 手机 |
-| **报告与看板** | 单文件离线 HTML（echarts 与数据全内联）、报告库、最多 6 份对比、框选区间重算、指标口径内置；报告自动解读给出「综合性能指数（参考）」与小样本可信度分层，缺测维度不出指数 |
+| **报告与看板** | 单文件离线 HTML（echarts 6.1.0 与数据全内联）、报告库、最多 6 份对比、框选区间重算、指标口径内置；报告自动解读给出「综合性能指数（参考）」与小样本可信度分层，缺测维度不出指数 |
+| **安全与可追溯（v2.2 / v2.3）** | 发布包随附 `BUILD_MANIFEST.json` + `SBOM.json`；两段式发布闸门拦截敏感信息、旧版依赖与未打补丁的 SPA 产物；分享令牌改恒定时间比较，报告图表依赖从 echarts 5.5.0 / 6.0.0 升到 6.1.0（GHSA-fgmj-fm8m-jvvx），升级前后逐像素视觉差异 0.46% |
 | **停止即出 Excel** | 采集结束自动在 `history/` 生成与报告同 id 的 `.xlsx`（与 `history/<id>.js` 同名，一一对应）：汇总 + 每个性能组独立标签页 + 标记区间统计 + 原始采样；报告库卡片可直接用 Excel 打开；零依赖生成，表头冻结可筛选，未测值留空 |
 
 > **进程 CPU 口径**：与 PerfDog / 任务管理器一致，为「占**单核**百分比」——单核跑满 100%，多线程应用可超过 100%
@@ -117,31 +124,38 @@
 ## 构建与测试
 
 改了采集器源码必须重跑 `tools/build_app.py` 重建 `app.asar`；改了 `backend/` 或 `frontend/dist`
-必须重打 `server/PerfaraServer.exe`，否则发布包会落后于源码。
+必须重打 `perfara/dist/PerfaraServer.exe`，否则发布包会落后于源码。
 
 ```bash
-# 重建 app.asar（瘦身规则内置）
+# 1) 重建 app.asar（node_modules 按运行期白名单瘦身）
 python tools/build_app.py
 
-# 重打便携版启动器（产物 build/portable-dist/Perfara.exe）
+# 2) 重打便携版启动器（产物 build/portable-dist/Perfara.exe）
 python -m PyInstaller --onefile --noconsole --name Perfara \
   --icon "$PWD/_client_src/app/icon/perfara.ico" \
   --distpath build/portable-dist --workpath build/portable-work \
   --specpath build/portable-spec --noconfirm tools/launcher_portable.py
 
-# 重打后台服务（产物 perfara/dist/PerfaraServer.exe）
+# 3) 重打后台服务（产物 perfara/dist/PerfaraServer.exe）
 cd perfara && ../tools/.venv/Scripts/python.exe -m PyInstaller perfara_server.spec --noconfirm
+cd ..
 
-# 回归：深度套件按真实退出码汇总，任一套红即 exit 1
+# 4) 回归：批次按真实退出码汇总，任一套红即 exit 1
 bash perfara/tests/run_deep_batch.sh
 bash perfara/tests/run_offline_batch.sh
+bash perfara/tests/run_realdevice_batch.sh   # 真机全量，需 adb 连接
 
-# 发布前两道门禁（都退出码 0 才可发）
-python tools/scan_package.py <待发包.zip>
-python tools/scan_seed_db.py  <包内 PerfaraServer.exe>
+# 5) 生成完整发布包：内部自动跑打包前闸门（9 项静态守卫 + 依赖审计/SBOM + BUILD_MANIFEST）
+#    新版本追加 --app-version=next 自动递增并同步源码/后端/包内版本
+python tools/make_release_zip.py full perfara release/Perfara_vX.Y.zip --app-version=next
+
+# 6) 打包后闸门：脱敏扫描（含 app.asar 全量）+ 清单入包校验
+python tools/release_gate.py --post release/Perfara_vX.Y.zip
 ```
 
-工具清单、测试用例说明见 [`docs/`](docs)，当前目录结构：
+打包前闸门也可单独预检：`python tools/release_gate.py --pre perfara`；
+不跑打包脚本时用它生成 `BUILD_MANIFEST.json` / `SBOM.json`。任一项 FAIL 都不要发版。
+工具清单、测试用例说明见 [`docs/README.md`](docs/README.md) 与 [`docs/`](docs)，当前目录结构：
 
 | 目录 | 说明 |
 | --- | --- |
@@ -171,7 +185,7 @@ A：工具链已内置；Windows 建议安装 Apple 驱动（iTunes 或「Apple 
 
 **Q：仓库里为什么没有 exe？**
 A：运行时体积远超 GitHub 单文件限制，通过 `.gitignore` 排除，完整可执行文件只以 Release 资产分发；
-仓库已停用 Git LFS，clone 约 5.5 MB。
+仓库已停用 Git LFS，clone 约 8 MB。
 
 **Q：采集数据会上传到哪？**
 A：不离开本机。服务只监听回环地址，数据存本地 SQLite，报告是本地 HTML。
@@ -200,10 +214,13 @@ A：不离开本机。服务只监听回环地址，数据存本地 SQLite，报
 
 > 下表按时间倒序列出已发布版本；`v1.0` 起为序列式编号，更早为日期式编号，规则见上节。
 > `v1.10` 一并收录此前「已打包未发布」的 `v1.9 + v1.10`，口径版本从 7 升到 9；
-> `v2.0` 收录 `v1.10` 之后累积的展示与采集优化，口径版本不变（仍为 9）。
+> `v2.0` 收录 `v1.10` 之后累积的展示与采集优化，口径版本不变（仍为 9）；
+> `v2.1` ~ `v2.3` 均为展示 / 安全 / 工程加固，口径版本仍为 9。
 
 | 版本 | 内容 |
 | --- | --- |
+| `v2.3` | 审计遗留项收口（口径不变）：echarts 三处生效点全部升到 6.1.0 修 XSS（GHSA-fgmj-fm8m-jvvx），其中 SPA 主 bundle 用产物补丁修，不改采集口径；dark 主题与 FPS 配色回归后逐像素差异 0.46%；P3 四项低危加固（分享令牌恒定时间比较、列表计数表达式索引、para1/para2 长度上限、上传上限环境变量健壮解析）；修 asar 把 devDependencies 打进包与干净 checkout 缺报告资源两个打包缺陷；新增第 9 道发布闸门（SPA 产物安全）；真机全量 18 套 `exit=0`（弱网手机接管按设备能力 SKIP） |
+| `v2.2` | 全项目缺口修复：两段式发布闸门（打包前静态守卫 + 打包后脱敏/清单校验）、版本口径三处一致、局域网 token 鉴权、崩溃日志、数据保留工具、ruff 基线；弱网引擎 v1.1.22 同步；CI 换行符误报修复 |
 | `v2.1` | 报告页数据可读性与可信度重构（口径版本不变）：`达帧率`→`帧率达成度`、`FPS≥目标`→`满帧占比`，均值口径与样本口径不再混淆；同一指标跨位置统一精度（修掉同一 Drop 在表格与解读出现 651.2 / 654.5 两个值）；统计表按 `CPU / 帧率 / 卡顿 / 内存 / 网络 / GPU·温度` 分组，并按窗口宽度自动切 2~3 栏、单值行显示 `—`、默认折叠、表下给口径脚注（哪些已剔加载段、Jank 单位、卡顿两个数据源不可直接比较）；图表侧 TinyJank 默认灰显、全 0 与单点图自动折叠、低谷标记改序号圆点并标「目标 X，偏离 Y%」、x 轴末标签不再截断；弱网区块 Jank 折算改用有效时长并连同加载段一并剔除（原来只剔 FPS）、表下补样本拍数与口径；新增顶栏目录跳转与采集开销提示；Excel 与报告同 id 归档、分享包内联 Excel（12 MB 上限）且设备 ID 脱敏 |
 | `v2.0` | 采集参数与报告解读优化（口径版本不变）：GPU 忙碌度通道在无可读节点的设备上连续无值后自动降频探测（探到值立即恢复全速），减少无效 adb 命令；内存 full 读取加超时熔断、超时沿用缓存并标 lite，抑制采样长尾；低谷截图改分段配额（每约 10 分钟最多 12 张、全局 60），长采集后段不再因前段用光额度而无截图证据；报告新增「时段趋势」解读，自动点出前后半帧率显著劣化（降幅≥20% 且≥5fps）并同步进风险提示；FPS 实时曲线无帧点不再断线（展示层贴地 0 + tooltip 标「无帧」，统计口径不变） |
 | `v1.10` | 口径版本 7 → 8 → 9。D-21：以面板 `supportedModes` 为硬上界，修复 60Hz 面板机被 framework vote 误报成 120Hz；跨品牌温度改按 AOSP `mType` 强制枚举归类、厂商名兜底，外壳/结温副标题不再空白，排除 BCL 非温度虚拟量。另修报告页深色配色、采集顶栏窄屏换行、Perfetto trace 查看说明、BigJank 次/分与可信度分层 |
@@ -224,7 +241,23 @@ A：不离开本机。服务只监听回环地址，数据存本地 SQLite，报
 > 早期发布（`v2026.10.23` 及更早）的资产已全部下架：最早的三个包内含未脱敏示例数据
 > （真实设备序列号、机型、应用包名），`v2026.10.23` / `.1` 则把开发库编进了 `PerfaraServer.exe`。
 > 自 `v2026.10.27` 起，随包种子库改为脱敏版，且缺文件时直接中止打包；
-> 每次发布前必须跑完上文两道门禁。
+> 每次发布前必须跑完上文的**两段式发布闸门**（打包前自动执行 + 打包后 `--post`），任一项 FAIL 都不发版。
+
+---
+
+## 文档索引
+
+| 文档 | 用途 |
+| --- | --- |
+| [`docs/README.md`](docs/README.md) | 全部文档的总索引，区分「当前有效」与「历史存档」 |
+| [`docs/操作手册-采集与报告.md`](docs/操作手册-采集与报告.md) | 采集 → 报告 → 导出的完整操作说明 |
+| [`docs/更新日志.md`](docs/更新日志.md) | 逐版本变更明细与修复清单 |
+| [`docs/项目审计_20261202.md`](docs/项目审计_20261202.md) | v2.3 收口后的审计结论（P0 / P1 / P2 / P3 全 0） |
+| [`docs/测试方案落地报告_20261130.md`](docs/测试方案落地报告_20261130.md) · [`docs/测试覆盖率与变异测试说明_20261130.md`](docs/测试覆盖率与变异测试说明_20261130.md) | 测试方案、CI 覆盖边界与覆盖率口径 |
+| [`docs/UAT_验收清单_20261130.md`](docs/UAT_验收清单_20261130.md) | 发版前人工验收清单 |
+
+> `docs/` 下带日期的报告是当时的实测存档，指标名与阈值可能已过时（例如「达帧率」在 v2.1 已改名
+> 「帧率达成度」），追溯时请以更新日志和总索引为准。
 
 ---
 
