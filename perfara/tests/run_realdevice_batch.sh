@@ -60,6 +60,8 @@ cleanup_harness() {
 trap cleanup_harness EXIT
 adb -s "$D" reverse "tcp:$HARNESS_PORT" "tcp:$HARNESS_PORT" >/dev/null 2>&1 || true
 run "fps_render"        fps_render_test.js "$D" "$P" "http://127.0.0.1:$HARNESS_PORT/harness.html"
+# 刷新率真机跟随（D-19/D-21）：离线注入 8 条在深度批次，这里跑 --realdevice 真机实测
+run "refresh_follows_dev" ../refresh_rate_follows_device_test.js --realdevice --device="$D"
 run "tinyjank"          tinyjank_framestats_test.js "$D"
 run "preflight_real"    preflight_real_test.js "$D"
 run "trace_capture"     trace_capture_realdevice.js "$D"

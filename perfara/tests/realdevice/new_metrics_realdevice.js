@@ -33,10 +33,10 @@ Module._load = function (request) {
   return _origLoad.apply(this, arguments);
 };
 
-const PROJ = 'E:/WorkBuddy1/2026-10-19-13-59-27';
-const APP = PROJ + '/_client_src/app';
+const PROJ = process.env.PERFARA_PROJECT_ROOT || path.resolve(__dirname, '..', '..', '..');
+const APP = path.join(PROJ, '_client_src', 'app');
 const Schema = require(path.join(APP, 'src', 'metric-schema.js'));
-process.resourcesPath = PROJ + '/perfara/collector/resources';
+process.resourcesPath = path.join(PROJ, 'perfara', 'collector', 'resources');
 
 const CollectorMod = require(path.join(APP, 'src/collector.js'));
 const Collector = CollectorMod.Collector || CollectorMod;

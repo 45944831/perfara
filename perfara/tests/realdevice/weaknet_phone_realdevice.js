@@ -25,7 +25,7 @@ const { chromium } = require('playwright-core');
 
 const SERIAL = process.env.PERFARA_TEST_SERIAL || '';
 const COLLECTOR = process.env.PERFARA_RD_ROOT ||
-  'E:/WorkBuddy1/2026-10-19-13-59-27/release/交付_20261030/Perfara_Portable_20261030_r17/collector';
+  path.resolve(__dirname, '..', '..', 'collector');
 const CDP_PORT = Number(process.env.WN_CDP_PORT || 9343);
 const ADB = process.env.ADB_BIN || 'adb';
 const PHONE_PORT = 18888;

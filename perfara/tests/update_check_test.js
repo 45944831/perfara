@@ -160,7 +160,10 @@ const baseOpts = (impl, currentVersion) => ({
   check('不弹窗/不自动跳转', !/\balert\s*\(|\bconfirm\s*\(|showMessageBox|new Notification|location\s*=/.test(notice));
   check('订阅事件推送', notice.indexOf('api.onAppUpdate(render)') !== -1);
   const preload = fs.readFileSync(path.join(APP, 'preload.js'), 'utf8');
-  const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+  // 版本更新/窗口标题的实现已拆到 src/main-update.js，main.js 只做依赖注入与 IPC 接线。
+  // 源码守卫读取「入口 + 职责模块」的拼接文本：实现迁走后仍锁定同一批口径，强度不变。
+  const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8')
+    + '\n' + fs.readFileSync(path.join(APP, 'src', 'main-update.js'), 'utf8');
   check('preload 暴露 3 个接口', ['getAppUpdate', 'onAppUpdate', 'openAppUpdate'].every(k => preload.indexOf(k + ':') !== -1));
   check('main 注册 get-app-update', main.indexOf("ipcMain.handle('get-app-update'") !== -1);
   check('main 注册 open-app-update', main.indexOf("ipcMain.handle('open-app-update'") !== -1);

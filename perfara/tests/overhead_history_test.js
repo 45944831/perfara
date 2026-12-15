@@ -175,9 +175,12 @@ function fakeFs() {
   const main = fs.readFileSync(src('_client_src/app/main.js'), 'utf8');
   const stopBlock = (main.slice(main.indexOf("ipcMain.handle('stop-collect'"))
     .split('const weaknet')[0]) || '';
-  check('stop-collect 在 stop 前合并分片', /androidSpilled = collector\.drainHistory\(\)/.test(stopBlock)
-    && stopBlock.indexOf('drainHistory()') < stopBlock.indexOf('collector.stop()'), stopBlock.slice(0, 400));
-  check('报告取更完整的一份（不重复拼接）', /androidSpilled\.length >= perfHistory\.length/.test(main));
+  // M-1 后 stop-collect 的 collector 走 registry 的局部别名 runningCollector，
+  // history 走 androidState.history；口径不变（stop 前 drain、取更完整一份）。
+  check('stop-collect 在 stop 前合并分片', /androidSpilled = \w+\.drainHistory\(\)/.test(stopBlock)
+    && stopBlock.indexOf('drainHistory()') < stopBlock.indexOf('.stop()'), stopBlock.slice(0, 400));
+  check('报告取更完整的一份（不重复拼接）',
+    /androidSpilled\.length >= (?:perfHistory|androidState\.history)\.length/.test(main));
 }
 
 console.log(`\n===== 溯源 · 开销 · 长时分段测试结果: ${pass} PASS / ${fail} FAIL =====\n`);

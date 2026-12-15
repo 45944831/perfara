@@ -6,9 +6,10 @@
  * parseMaxSupportedFps / capRefreshRateToPanel）复现 getDeviceRefreshRate 的完整
  * 取值链路，喂四台不同面板的设备 dump，证明同一套代码对不同设备给出不同刷新率。
  *
- * 另有一例真机实测：本仓测试机 supportedModes 全 60Hz、framework vote 120、
- * settings=null，产品同款包内 adb 直调 getDeviceRefreshRate 应返回 ~60（不是 120）。
- * 真机那例需要设备在线，单独用 --realdevice 运行；默认只跑离线注入用例。
+ * 另有一例真机实测：产品同款包内 adb 直调 getDeviceRefreshRate，返回值应与
+ * 设备原始 dump 复算结果一致（60Hz 面板不能被 framework vote 抬成 120）。
+ * 真机那例需要设备在线，用 --realdevice 运行（run_realdevice_batch.sh 已登记）；
+ * 默认只跑离线注入用例。
  *
  * 只用 Node 原生断言，不含真机型号/序列号/真实包名（除 --realdevice 模式外）。
  */
@@ -118,8 +119,37 @@ if (process.argv.includes('--realdevice')) {
   (async () => {
     const r = await ADB.getDeviceRefreshRate(deviceId);
     console.log('  真机返回:', JSON.stringify(r));
-    if (r && Math.abs(r.hz - 60) < 1) { pass++; console.log('  PASS 真机跟随本机 60Hz 面板（未固定 120）'); }
-    else { fail++; console.log('  FAIL 真机刷新率未跟随设备 60Hz 面板: ' + JSON.stringify(r)); }
+    // 不再写死「必须 60Hz」：高刷机上那样会误报。用同一套纯函数从设备原始
+    // dumpsys/settings 复算期望值，任意面板/设置的机器都能判。
+    let displayDump = '';
+    let settingsOut = '';
+    try { displayDump = await ADB.shell(deviceId, 'dumpsys display 2>/dev/null'); } catch (_) {}
+    try { settingsOut = await ADB.shell(deviceId, 'settings get system peak_refresh_rate 2>/dev/null'); } catch (_) {}
+    const expected = refreshRateForDevice({ dump: displayDump, settings: settingsOut });
+    console.log('  原始 dump 复算:', JSON.stringify(expected));
+    if (!r || r.hz == null) {
+      fail++;
+      console.log('  FAIL 真机未取到刷新率: ' + JSON.stringify(r));
+    } else if (expected.hz == null) {
+      fail++;
+      console.log('  FAIL 无法从设备 dump 复算期望刷新率（panelCap/settings/vote 全缺失）');
+    } else if (Math.abs(r.hz - expected.hz) < 1) {
+      pass++;
+      console.log(`  PASS 真机刷新率与设备面板一致（${Math.round(r.hz)}Hz，source=${r.source}）`);
+    } else {
+      fail++;
+      console.log(`  FAIL 真机刷新率与原始 dump 不一致: 返回 ${JSON.stringify(r)}，复算 ${JSON.stringify(expected)}`);
+    }
+    // D-21 原回归点：60Hz 面板不能被 framework vote 抬成 120
+    if (expected.panelCap != null && expected.panelCap <= 60) {
+      if (r && r.hz != null && Math.abs(r.hz - 60) < 1) {
+        pass++;
+        console.log('  PASS 60Hz 面板未被抬成高刷');
+      } else {
+        fail++;
+        console.log('  FAIL 60Hz 面板刷新率异常: ' + JSON.stringify(r));
+      }
+    }
     finish();
   })().catch((e) => { fail++; console.log('  FAIL 真机调用异常: ' + e.message); finish(); });
 } else {

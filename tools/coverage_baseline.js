@@ -24,7 +24,7 @@ const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, 'perfara', 'tests', '_run_out', 'coverage');
 const COVDIR = path.join(OUT, 'raw');
 const NODE_PATH = process.env.NODE_PATH ||
-  'C:/Users/user/.workbuddy-ai/binaries/node/workspace/node_modules';
+  path.join(ROOT, '_client_src', 'app', 'node_modules');
 
 // 子测试里用 `process.env.PY_VENV || tools/.venv/Scripts/python.exe` 找解释器。
 // 本工具不走 perfara/tests/env.sh，必须自己补这个变量：干净 checkout / CI 上没有

@@ -1,5 +1,4 @@
 from typing import Dict, Any, List, Tuple, DefaultDict, Optional
-from datetime import datetime
 import json
 from collections import defaultdict
 from sqlalchemy.orm import Session
@@ -11,208 +10,11 @@ from .utils import (
     fps_stats_excluding_loading,
     sanitize_non_finite,
 )
+from . import parser_rules as _parser_rules
+from . import parser_series as _parser_series
+from . import parser_validation as _parser_validation
 
 
-# ─── 采集参数配置（metricConfig）─────────────────────────────────────────────
-# 与客户端 renderer/metric-settings.js 的组定义一致。用户在采集界面移除某组参数后：
-#   · 采集器不再产出该组字段（payload.perf 中相应键缺失）；
-#   · 本模块把该组的 series 整体删除 → classic 视图 R0() 自动跳过无数据图表组，
-#     列表/趋势/对比页也不再出现该指标；
-#   · summary 对应项置 null。
-# 旧数据无 metricConfig：不过滤，全部展示（向后兼容）。
-
-METRIC_GROUPS = ("fps", "cpu", "mem", "net", "gpu", "temp", "battery", "disk", "events", "proc")
-
-# 单字段上限：请求体总量由 app.py 的上传入口控制，这里只挡「一个字段撑爆一行」。
-MAX_LABEL_LEN = 1024
-
-# category → 组 → series 键匹配规则（"xxx." 结尾表示前缀匹配）
-METRIC_SERIES_MAP = {
-    "android": {
-        "fps": ["fps", "jank", "bigJank"],
-        "cpu": ["cpu.sysCpu", "cpu.procCpu", "cpuCores."],
-        "mem": ["mem."],
-        "net": ["net."],
-        "gpu": ["gpu"],
-        "temp": ["temperature"],
-        "battery": ["battery."],
-    },
-    "ios": {
-        "fps": ["fps", "jank", "bigjank"],
-        "cpu": ["cpuUsage", "cpuTotalSystem", "cpuTotalUser"],
-        "mem": ["physFootprint", "memResidentSize", "memRPrvt", "memRShrd", "memAnon", "memCompressed", "memPurgeable"],
-        "disk": ["_diskReadKBps", "_diskWriteKBps"],
-        "events": ["_ctxSwitchPs", "_intWakeupsPs", "_vmPageInsPs"],
-    },
-    "ios_gpu": {
-        "gpu": ["Vertex Occupancy", "Fragment Occupancy", "ALU Utilization"],
-    },
-    "pc": {
-        "fps": ["fps", "jank", "bigJank", "jankRate", "pcExtra.fpsFloat"],
-        "cpu": ["cpu.sysCpu", "cpu.procCpu", "cpuCores."],
-        "mem": ["mem."],
-        "net": ["net."],
-        "gpu": ["gpu"],
-        "temp": ["temperature"],
-        "battery": ["battery."],
-        "disk": ["pcExtra.diskReadKBps", "pcExtra.diskWriteKBps"],
-        "proc": ["pid"],
-    },
-}
-
-# summary 键 → 参数组（该组被移除时 summary 项置 null）
-SUMMARY_GROUP = {
-    "fpsAvg": "fps",
-    "fpsAvgRaw": "fps",
-    "cpuProcAvg": "cpu",
-    "memPssAvg": "mem",
-    "memFootprintAvg": "mem",
-    "tempAvg": "temp",
-    "vertexOccAvg": "gpu",
-    "fragOccAvg": "gpu",
-    "aluUtilAvg": "gpu",
-}
-
-
-def normalize_metric_config(payload: Dict[str, Any]) -> Optional[Dict[str, bool]]:
-    """payload.metricConfig → {组: bool}（只认已知组，缺省视为启用）。
-    无配置（旧数据 / 未勾选任何变更）返回 None，表示全部启用。"""
-    cfg = payload.get("metricConfig") if isinstance(payload, dict) else None
-    if not isinstance(cfg, dict) or not cfg:
-        return None
-    out: Dict[str, bool] = {}
-    for g in METRIC_GROUPS:
-        if g in cfg:
-            out[g] = bool(cfg[g])
-    return out or None
-
-
-def normalize_metric_order(payload: Dict[str, Any]) -> Optional[List[str]]:
-    """payload.metricOrder → 去重、只认已知指标组；旧数据无配置返回 None。
-
-    顺序只是展示配置，不参与 series 过滤与 summary 计算，因此单独存放，
-    不混进 metricConfig 的 {组: bool} 字典（那样会污染上传回归的等值断言）。
-    兼容老客户端把顺序放在 metricConfig.__order 里的形态。
-    """
-    if not isinstance(payload, dict):
-        return None
-    order = payload.get("metricOrder")
-    if not isinstance(order, list) or not order:
-        cfg = payload.get("metricConfig")
-        order = cfg.get("__order") if isinstance(cfg, dict) else None
-    if not isinstance(order, list) or not order:
-        return None
-    out: List[str] = []
-    for g in order:
-        if isinstance(g, str) and g in METRIC_GROUPS and g not in out:
-            out.append(g)
-    return out or None
-
-
-def filter_series_by_metric_config(
-    series: DefaultDict[str, List[Any]],
-    category: str,
-    mc: Optional[Dict[str, bool]],
-) -> List[str]:
-    """删除被移除组的 series 键，返回实际命中的组名列表。"""
-    if not mc:
-        return []
-    rules = METRIC_SERIES_MAP.get(category, {})
-    removed: List[str] = []
-    for g, enabled in mc.items():
-        if enabled:
-            continue
-        pats = rules.get(g)
-        if not pats:
-            continue
-        hit = False
-        for k in list(series.keys()):
-            for p in pats:
-                if (p.endswith(".") and k.startswith(p)) or k == p:
-                    del series[k]
-                    hit = True
-                    break
-        if hit:
-            removed.append(g)
-    return removed
-
-
-def filter_perf_items_for_raw(
-    perf: List[Dict[str, Any]],
-    category: str,
-    mc: Optional[Dict[str, bool]],
-) -> List[Dict[str, Any]]:
-    """按 metricConfig 删除 perf 项中的字段，用于 raw_json 落库。
-
-    详情页/对比页部分视图直接读 test_raw（而非 blob series），若不同步删除，
-    被用户移除的参数仍会在这些视图里出现。
-    规则沿用 METRIC_SERIES_MAP：
-      · "xxx."     → 删除整个顶层字段（如 cpu. → perf[i]["cpu"]）
-      · "xxx.yyy"  → 删除嵌套子字段（如 pcExtra.diskReadKBps）
-      · 其余       → 删除顶层同名标量字段（如 fps / temperature）
-    """
-    if not mc:
-        return perf
-    rules = METRIC_SERIES_MAP.get(category, {})
-    pats: List[str] = []
-    for g, enabled in mc.items():
-        if not enabled:
-            pats.extend(rules.get(g, []))
-    if not pats:
-        return perf
-    for it in perf:
-        if not isinstance(it, dict):
-            continue
-        for p in pats:
-            if p.endswith("."):
-                it.pop(p[:-1], None)
-            elif "." in p:
-                top, sub = p.split(".", 1)
-                box = it.get(top)
-                if isinstance(box, dict):
-                    box.pop(sub, None)
-                    # 子字段被删空时连同容器一起移除，避免留下 {} 空壳
-                    if not box:
-                        it.pop(top, None)
-            else:
-                it.pop(p, None)
-    return perf
-
-
-def parse_timestamp(value: Any) -> datetime:
-    """解析上传数据中的时间戳，兼容秒/毫秒与历史格式。"""
-    # Accept iso string or epoch seconds/ms
-    if value is None:
-        return datetime.utcnow()
-    if isinstance(value, (int, float)):
-        # assume seconds if < 10^12
-        if value > 1_000_000_000_000:
-            value = value / 1000.0
-        return datetime.utcfromtimestamp(value)
-    if isinstance(value, str):
-        try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
-        except Exception:
-            pass
-    return datetime.utcnow()
-
-
-def normalize_device(payload: Dict[str, Any]) -> str:
-    """归一化设备字段，统一平台与机型标识。"""
-    device = payload.get("device") or {}
-    if isinstance(device, dict):
-        # device.name 同样来自开放入口，可能是 dict/list；直接入库会撞上
-        # "Error binding parameter: type 'list' is not supported"，让上传以 500 收场。
-        return as_text(device.get("name")) or ""
-    if isinstance(device, str):
-        return device
-    return ""
-
-
-def _ensure(cond: bool, field: str, msg: str = "invalid_schema"):
-    """断言条件成立，否则抛出带字段路径的 400。"""
-    if not cond:
-        raise HTTPException(status_code=400, detail={"code": "invalid_schema", "field": field, "message": msg})
 
 
 def _avg(values: List[Any]) -> float:
@@ -232,63 +34,25 @@ def _fps_summary_fields(values: List[Any]) -> Dict[str, Any]:
     return {"fpsAvg": st["avg"], "fpsAvgRaw": st["avgRaw"]}
 
 
-def validate_schema_and_get_category(payload: Dict[str, Any]) -> str:
-    """校验上传 payload 的 schema 并返回 category（device 优先于 root）。"""
-    _ensure(isinstance(payload, dict), "root", "payload must be object")
-    device = payload.get("device")
-    _ensure(isinstance(device, dict), "device", "device must be object")
-    perf = payload.get("perf")
-    _ensure(isinstance(perf, list) and len(perf) > 0, "perf", "perf must be non-empty array")
-    for i, it in enumerate(perf):
-        _ensure(isinstance(it, dict), f"perf[{i}]", "perf item must be object")
-        _ensure("timestamp" in it, f"perf[{i}].timestamp", "timestamp is required")
-    cat_dev = device.get("category")
-    cat_root = payload.get("category")
-    category = cat_dev or cat_root
-    _ensure(category in ("android", "ios", "ios_gpu", "pc"), "category", "unsupported category")
-    if cat_root and cat_dev and cat_root != cat_dev:
-        raise HTTPException(status_code=400, detail={"code": "invalid_schema", "field": "category", "message": "category mismatch"})
-    return category
 
-
-def _validate_tag(perf_len: int, tag: Any) -> None:
-    """可选：根级 tag，[[start,end], ...] 为 perf 数组下标闭区间，0 起。"""
-    if tag is None:
-        return
-    _ensure(isinstance(tag, list), "tag", "tag must be array")
-    for i, pair in enumerate(tag):
-        _ensure(isinstance(pair, list) and len(pair) >= 2, f"tag[{i}]", "each item must be [start, end]")
-        try:
-            s = int(pair[0])
-            e = int(pair[1])
-        except (TypeError, ValueError):
-            raise HTTPException(
-                status_code=400,
-                detail={"code": "invalid_schema", "field": f"tag[{i}]", "message": "start/end must be integers"},
-            )
-        _ensure(0 <= s < perf_len, f"tag[{i}].start", "start out of range")
-        _ensure(0 <= e < perf_len, f"tag[{i}].end", "end out of range")
-        _ensure(s <= e, f"tag[{i}]", "start must be <= end")
-
-
-def canonical_payload_for_hash(
-    payload: Dict[str, Any],
-    category: str,
-    mc: Optional[Dict[str, bool]],
-) -> Dict[str, Any]:
-    """哈希与落库共用的规范化载荷：只按 metricConfig 过滤一次。
-
-    上传入口和解析器必须用同一份结果算 content_hash，否则「查重用的 A」
-    与「入库的 B」永远对不上（同一份数据会被反复写入）。
-    """
-    if not mc:
-        return payload
-    raw = json.loads(json.dumps(payload, ensure_ascii=False, allow_nan=False))
-    items = raw.get("perf")
-    if isinstance(items, list):
-        raw["perf"] = filter_perf_items_for_raw(items, category, mc)
-    raw["metricConfig"] = mc
-    return raw
+# Compatibility facade: the public parser module keeps its historical imports,
+# while the implementations now live in focused modules.  Keep these aliases
+# immediately before the orchestration functions so every call below uses the
+# shared rules and helpers rather than a second implementation.
+METRIC_GROUPS = _parser_rules.METRIC_GROUPS
+METRIC_SERIES_MAP = _parser_rules.METRIC_SERIES_MAP
+SUMMARY_GROUP = _parser_rules.SUMMARY_GROUP
+MAX_LABEL_LEN = _parser_series.MAX_LABEL_LEN
+normalize_metric_config = _parser_series.normalize_metric_config
+normalize_metric_order = _parser_series.normalize_metric_order
+filter_series_by_metric_config = _parser_series.filter_series_by_metric_config
+filter_perf_items_for_raw = _parser_series.filter_perf_items_for_raw
+canonical_payload_for_hash = _parser_series.canonical_payload_for_hash
+parse_timestamp = _parser_validation.parse_timestamp
+normalize_device = _parser_validation.normalize_device
+_ensure = _parser_validation._ensure
+validate_schema_and_get_category = _parser_validation.validate_schema_and_get_category
+_validate_tag = _parser_validation.validate_tag
 
 
 def canonical_content_hash(payload: Dict[str, Any]) -> str:
@@ -553,4 +317,3 @@ def parse_uploaded_json(
     # 保留 null，列表页可稳定读到 fpsAvg / cpuProcAvg / memFootprintAvg 等键
     test_run.summary = json.dumps(summary, ensure_ascii=False, allow_nan=False)
     return test_run, [blob]
-

@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "generated_for": "v2.3",
+  "suites": [
+    {
+      "id": "offline",
+      "entry": "run_offline_batch.sh",
+      "suite": "离线回归",
+      "owner": "client-and-collector",
+      "requires": ["node", "python", "python-sqlalchemy", "repository-fixtures"],
+      "estimated_minutes": 8,
+      "skip_policy": "不得跳过整套；单项按脚本约定 SKIP",
+      "structural_guards": ["module_boundaries"],
+      "affected_modules": ["_client_src/app", "perfara/backend", "perfara/collector", "perfara/tests"]
+    },
+    {
+      "id": "deep",
+      "entry": "run_deep_batch.sh",
+      "suite": "深度回归",
+      "owner": "backend-and-release",
+      "requires": ["node", "tools/.venv", "optional-smoke-zip"],
+      "estimated_minutes": 15,
+      "skip_policy": "缺少 smoke zip 时仅跳过 zip_smoke",
+      "affected_modules": ["perfara/backend", "perfara/collector", "tools"]
+    },
+    {
+      "id": "api",
+      "entry": "run_api_full.sh",
+      "suite": "API 全量回归",
+      "owner": "backend",
+      "requires": ["tools/.venv", "seed-database"],
+      "estimated_minutes": 5,
+      "skip_policy": "缺少有效 fixture 数据库时失败",
+      "affected_modules": ["perfara/backend", "perfara/serve.py"]
+    },
+    {
+      "id": "realdevice",
+      "entry": "run_realdevice_batch.sh",
+      "suite": "Android 真机回归",
+      "owner": "collector",
+      "requires": ["adb", "android-device", "device-serial"],
+      "estimated_minutes": 30,
+      "skip_policy": "必须显式传入设备序列号；可选发布包专项按环境变量跳过",
+      "affected_modules": ["_client_src/app/src/adb.js", "_client_src/app/src/collector.js", "perfara/collector"]
+    }
+  ]
+}

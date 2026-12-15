@@ -197,7 +197,9 @@ check('带前导空格也能识别', algo.isMeteredIface('  wlan0 ') === true);
 
 // ─── ⑤ 源码级：同一 tick 不重复执行同一采集源 ────────────────────────────────
 console.log('\n-- ⑤ 重复采集：同一 tick 每条命令只执行一次 --');
-const adbSrc = readSrc('_client_src/app/src/adb.js');
+// 纯算法已拆到职责模块：源码守卫读 facade + 算法模块拼接，强度不变。
+const adbSrc = ['adb.js', 'adb-frame-metrics.js', 'adb-thermal-metrics.js', 'adb-gpu-metrics.js']
+  .map(f => readSrc('_client_src/app/src/' + f)).join('\n');
 const collectorSrc = readSrc('_client_src/app/src/collector.js');
 
 check('采集主循环不再分别调 getCpuStats / getCpuCoreStats',

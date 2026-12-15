@@ -201,7 +201,9 @@ check('0 / 负温 / 超量程 / 非法值一律 null',
 
 // ─── ⑦ 源码级一致性（防止后续改回去） ───────────────────────────────────────
 console.log('\n-- ⑦ 源码一致性：单位 / 状态清理 / 展示层 --');
-const adbSrc = readSrc('_client_src/app/src/adb.js');
+// 帧算法已拆到 adb-frame-metrics.js：源码守卫读 facade + 算法模块拼接，强度不变。
+const adbSrc = ['adb.js', 'adb-frame-metrics.js'].map(
+  f => readSrc('_client_src/app/src/' + f)).join('\n');
 const collectorSrc = readSrc('_client_src/app/src/collector.js');
 const rendererSrc = readSrc('_client_src/app/renderer/renderer.js');
 const cssSrc = readSrc('_client_src/app/renderer/style.css');
@@ -245,7 +247,7 @@ const nums = (s) => (s.match(/\d+/g) || []).map(Number);
 // 只从「声明处」取数字，绝不全文匹配 —— 注释里的示例值（「100Hz 被算成 120」）
 // 会被一并抓进来，让断言变成永不失败的空转。
 const RATE_SOURCES = [
-  ['_client_src/app/src/adb.js', /const REFRESH_RATES = \[([^\]]+)\]/, 'adb.js:REFRESH_RATES'],
+  ['_client_src/app/src/adb-frame-metrics.js', /const REFRESH_RATES = \[([^\]]+)\]/, 'adb-frame-metrics.js:REFRESH_RATES'],
   ['_client_src/app/src/fps-loading.js', /const REFRESH_RATES = \[([^\]]+)\]/, 'fps-loading.js:REFRESH_RATES'],
   ['perfara/collector/resources/reports/perf.html', /REFRESH_RATES_SHARED = \[([^\]]+)\]/, 'perf.html:REFRESH_RATES_SHARED'],
   ['perfara/collector/resources/reports/library.html', /for \(const c of \[([^\]]+)\]\)/, 'library.html 内联档位表'],

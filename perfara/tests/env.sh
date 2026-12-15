@@ -12,7 +12,15 @@
 # 导出：PROJ（项目根，并已 cd 过去）、NODE、NODE_PATH、PY、PY_VENV
 
 _HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJ="$(cd "$_HERE/../.." && pwd)"
+_PROJECT_INPUT="${PERFARA_PROJECT_ROOT:-$_HERE/../..}"
+case "$_PROJECT_INPUT" in
+  [A-Za-z]:[\\/]*)
+    if command -v cygpath >/dev/null 2>&1; then
+      _PROJECT_INPUT="$(cygpath -u "$_PROJECT_INPUT")"
+    fi
+    ;;
+esac
+PROJ="$(cd "$_PROJECT_INPUT" && pwd)"
 cd "$PROJ" || { echo "env.sh: 进不去项目根 $PROJ" >&2; return 2 2>/dev/null || exit 2; }
 
 # Git Bash 里 $HOME 是 /c/Users/xxx 形式，而 node.exe / python.exe 是原生 Windows
@@ -40,7 +48,13 @@ _resolve() {
   return 1
 }
 
-if _resolve node node.exe; then
+if [ -n "${PERFARA_NODE:-}" ]; then
+  NODE="$PERFARA_NODE"
+  case "$NODE" in
+    [A-Za-z]:[\\/]*) command -v cygpath >/dev/null 2>&1 && NODE="$(cygpath -u "$NODE")" ;;
+  esac
+  NODE_PATH="${NODE_PATH:-}"
+elif _resolve node node.exe; then
   NODE="$_RES_EXE"
   NODE_PATH="$_RES_BASE/binaries/node/workspace/node_modules"
 else
@@ -49,7 +63,12 @@ else
   NODE_PATH="${NODE_PATH:-}"
 fi
 
-if _resolve python python.exe; then
+if [ -n "${PERFARA_PYTHON:-}" ]; then
+  PY="$PERFARA_PYTHON"
+  case "$PY" in
+    [A-Za-z]:[\\/]*) command -v cygpath >/dev/null 2>&1 && PY="$(cygpath -u "$PY")" ;;
+  esac
+elif _resolve python python.exe; then
   PY="$_RES_EXE"
 else
   PY="$(command -v python)"
@@ -77,3 +96,42 @@ fi
 if [ -z "$PY" ] || [ ! -x "$PY" ]; then
   echo "env.sh: 找不到 python.exe（试过 ~/.workbuddy 与 ~/.workbuddy-ai）" >&2
 fi
+
+# ── 用例过滤（各批处理共用，S-09 同一处解析）────────────────────────────────
+# 用法：脚本里先 `SELECTED=("$@")`、`RAN=()`，再在 run_* 的第一句写
+#   `_skip_if_unselected "$name" && return 0`
+# 未点名 → 返回 0（调用方 return，不启动进程）；点名 → 返回 1 并记入 RAN。
+# 无参数时 `_selected` 恒真，行为与原来"全跑"完全一致（CI 走这条）。
+_selected() {
+  [ ${#SELECTED[@]} -eq 0 ] && return 0
+  local want name="$1"
+  for want in "${SELECTED[@]}"; do
+    [ "$want" = "$name" ] && return 0
+  done
+  return 1
+}
+
+_skip_if_unselected() {
+  if _selected "$1"; then
+    RAN+=("$1")
+    return 1
+  fi
+  echo "    [skip] $1：未点名（过滤模式）"
+  return 0
+}
+
+# 过滤模式收尾：点名了不存在的用例要显式失败，避免"跑完了但什么都没验证"。
+# 输出"点名但没跑"的用例名（每行一个，用例名不含空格），调用方自行并入失败列表：
+#   for _u in $(_unknown_selected); do FAILED+=("unknown-case:$_u"); done
+_unknown_selected() {
+  local want ran hit
+  [ ${#SELECTED[@]} -eq 0 ] && return 0
+  for want in "${SELECTED[@]}"; do
+    hit=0
+    for ran in "${RAN[@]}"; do
+      [ "$want" = "$ran" ] && hit=1 && break
+    done
+    [ "$hit" -eq 0 ] && echo "$want"
+  done
+}
+

@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "source": "seed",
+  "device": {
+    "serial": "<DEVICE_SERIAL>",
+    "brand": "Generic",
+    "model": "AndroidDevice",
+    "android": "13",
+    "sdk": 33,
+    "refreshRate": 60,
+    "resolution": "1080x2400"
+  },
+  "app": {
+    "package": "com.example.app"
+  },
+  "samples": {
+    "fps": [
+      "fps_1.txt",
+      "fps_2.txt"
+    ],
+    "cpu": [
+      "cpu_1.txt",
+      "cpu_2.txt"
+    ],
+    "net": [
+      "net_1.txt",
+      "net_2.txt"
+    ],
+    "meminfo": "meminfo.txt",
+    "thermal": "thermal.txt",
+    "battery": "battery.txt",
+    "display": "display.txt",
+    "framestats": "framestats.txt",
+    "exitInfo": "exitInfo.txt"
+  }
+}

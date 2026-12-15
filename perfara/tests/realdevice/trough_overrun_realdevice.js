@@ -41,12 +41,29 @@ const PNG_STUB = Buffer.concat([
   Buffer.from('IHDR'), Buffer.from([0, 0, 0x02, 0x58, 0, 0, 0x02, 0x58, 8, 6, 0, 0, 0]),
   Buffer.alloc(4),
 ]);
+// 2026-12-15：savePng 增加纯色/黑屏帧过滤，会先读 toBitmap()。桩必须提供该
+// 方法并返回「有内容」的两色位图，否则内容校验会因缺方法抛错，命中被误判成
+// 截图失败。尺寸只用于位图长度，取 8×8 避免每拍分配 2.8MB。
+// 注意用「左右半屏」的两色块而不是逐像素交替：校验按 4 像素网格抽样，
+// 周期 2 的棋盘会被全部抽到同一色而误判纯色（真实截图不会这么规整）。
+const STUB_W = 8, STUB_H = 8;
+const STUB_BITMAP = Buffer.alloc(STUB_W * STUB_H * 4);
+for (let y = 0; y < STUB_H; y += 1) {
+  for (let x = 0; x < STUB_W; x += 1) {
+    const i = (y * STUB_W + x) * 4;
+    STUB_BITMAP[i] = x < STUB_W / 2 ? 10 : 200;
+    STUB_BITMAP[i + 1] = 10;
+    STUB_BITMAP[i + 2] = 10;
+    STUB_BITMAP[i + 3] = 255;
+  }
+}
 const NATIVE_IMAGE = {
   createFromBuffer(buf) {
     const empty = !buf || buf.length < 24;
     const self = {
       isEmpty: () => empty,
-      getSize: () => ({ width: 600, height: 1200 }),
+      getSize: () => ({ width: STUB_W, height: STUB_H }),
+      toBitmap: () => STUB_BITMAP,
       resize: () => self,
       toJPEG: () => (empty ? Buffer.alloc(0) : JPEG_STUB),
     };
@@ -66,9 +83,9 @@ Module._load = function (request) {
   return _origLoad.apply(this, arguments);
 };
 
-const PROJ = 'E:/WorkBuddy1/2026-10-19-13-59-27';
-const APP = PROJ + '/_client_src/app';
-process.resourcesPath = PROJ + '/perfara/collector/resources';
+const PROJ = process.env.PERFARA_PROJECT_ROOT || path.resolve(__dirname, '..', '..', '..');
+const APP = path.join(PROJ, '_client_src', 'app');
+process.resourcesPath = path.join(PROJ, 'perfara', 'collector', 'resources');
 
 const ADB = require(path.join(APP, 'src/adb.js'));
 const Trough = require(path.join(APP, 'src/trough-detector.js'));

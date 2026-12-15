@@ -3,20 +3,23 @@
 /**
  * 弱网引擎宿主（src/weaknet-host.js）+ 采集端接线的深度测试。
  *
- * 两类检查：
- *   1) 真引擎：用 WeakNet 源码起一个 headless 实例，验证握手端口、接口白名单、
+ * 三类检查：
+ *   1) 随包 exe 冒烟：直接启动打包的 WeakNet.exe，验证握手、状态/场景接口、版本与
+ *      tools/release_assets.py 一致、退出回收与残留接管。不需要源工程，默认批次会跑；
+ *      collector 产物不入库（干净 checkout / CI 缺失）时显式 SKIP。
+ *   2) 真引擎：用 WeakNet 源码起一个 headless 实例，验证握手端口、接口白名单、
  *      限速确实生效、退出回收，以及「接管已在跑的实例」「旧版本 exe 的报错翻译」。
- *   2) 静态接线：主进程/preload/四个页面/追踪模块的关键调用点，防止后续改动把
+ *   3) 静态接线：主进程/preload/四个页面/追踪模块的关键调用点，防止后续改动把
  *      这一段悄悄断掉（这类断裂跑起来才知道，静态检查能提前拦住）。
  *
- * WeakNet 源码目录用环境变量 PERFARA_WEAKNET_SRC 指定（本机调试也要设它）；
- * 没设或目录不存在时跳过真引擎部分，静态检查照跑。
+ * 第 2 类需要环境变量 PERFARA_WEAKNET_SRC 指向 WeakNet 源工程目录；
+ * 没设或目录不存在时跳过，其余两类照跑。
  */
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const HOST = require(path.join(ROOT, '_client_src', 'app', 'src', 'weaknet-host.js'));
@@ -66,6 +69,19 @@ function downloadViaProxy(url, proxyPort) {
 }
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+/** 结束进程树：PyInstaller onefile 是「引导进程 + 真身」两层，只杀引导会留下真身占着端口 */
+function killTree(proc) {
+  if (!proc || proc.exitCode !== null) return;
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'],
+        { windowsHide: true, stdio: 'ignore', timeout: 5000 });
+      return;
+    } catch (_) {}
+  }
+  try { proc.kill(); } catch (_) {}
+}
 
 function probePort(port) {
   return new Promise((resolve) => {
@@ -215,40 +231,6 @@ async function realEnginePart() {
       sdMid.stopped === true && (await probePort(CTRL)) === false,
       JSON.stringify(sdMid) + ' ensure=' + JSON.stringify(midRes));
 
-    // 本包 exe 的残留（上一次没退干净）：被接管后，退出时要收掉；
-    // 用户自己开的图形版有窗口，_reclaimAdopted 不会碰
-    const bundled = path.join(ROOT, 'perfara', 'collector', 'resources', 'weaknet', 'WeakNet.exe');
-    if (fs.existsSync(bundled)) {
-      const bare2 = spawn(bundled, ['--headless', '--ctrl-port', '18906', '--proxy-port', '18894'],
-        { cwd: path.dirname(bundled), stdio: 'ignore', windowsHide: true });
-      let up2 = false;
-      for (let i = 0; i < 60; i++) { if (await probePort(18906)) { up2 = true; break; } await sleep(250); }
-      const r5 = await HOST.ensure({ command: bundled, args: ['--headless'], cwd: path.dirname(bundled),
-        ctrlPort: 18906, proxyPort: 18894 });
-      const sd5 = await HOST.shutdown();
-      await sleep(800);
-      check('接管本包 exe 的残留实例', up2 === true && r5.adopted === true,
-        JSON.stringify(r5));
-      check('退出时回收本包残留引擎',
-        sd5.reclaimed >= 1 && (await probePort(18906)) === false, JSON.stringify(sd5));
-      if (bare2.exitCode === null && (await probePort(18906))) { try { bare2.kill(); } catch (_) {} }
-
-      // 页面启动时会静默探到已在跑的引擎并直接显示状态，这条路径不经过 ensure：
-      // 「停止弱网」得先补一次接管再收，否则点了停止进程还在
-      const bare3 = spawn(bundled, ['--headless', '--ctrl-port', '18907', '--proxy-port', '18895'],
-        { cwd: path.dirname(bundled), stdio: 'ignore', windowsHide: true });
-      let up3 = false;
-      for (let i = 0; i < 60; i++) { if (await probePort(18907)) { up3 = true; break; } await sleep(250); }
-      const info6 = await HOST.adopt(18907, bundled);
-      const sd6 = await HOST.shutdown();
-      await sleep(800);
-      check('停止时接管页面静默发现的引擎', up3 === true && !!info6 && info6.adopted === true,
-        JSON.stringify(info6));
-      check('停止时回收静默发现的引擎',
-        sd6.reclaimed >= 1 && (await probePort(18907)) === false, JSON.stringify(sd6));
-      if (bare3.exitCode === null && (await probePort(18907))) { try { bare3.kill(); } catch (_) {} }
-    }
-
     // 旧版本 exe：不认 --headless 时要翻译成人话
     await sleep(300);
     const r3 = await HOST.ensure({ command: 'python',
@@ -260,6 +242,103 @@ async function realEnginePart() {
     srv.close();
   }
   return exits;
+}
+
+/**
+ * 随包 exe 冒烟（不依赖 PERFARA_WEAKNET_SRC）。
+ *
+ * 为什么单独有这一段：真引擎段起的是源工程 weaknet_gui.py，默认批次直接 SKIP；
+ * 随包 WeakNet.exe 过去只做 hash/体积核对，从未被默认批次真正拉起（12-14 同步
+ * v1.1.29 时也只做了静态核对）。这里把 exe 复制到临时目录运行（不碰仓库里的
+ * 用户 settings/presets），验证启动握手、状态/场景接口、版本与 release_assets.py
+ * 一致、退出回收，以及「接管残留实例」「停止前补接管静默发现」两条回收路径。
+ * collector 产物不入库，干净 checkout / CI 缺失时显式 SKIP。
+ */
+async function bundledExePart() {
+  const bundled = path.join(ROOT, 'perfara', 'collector', 'resources', 'weaknet', 'WeakNet.exe');
+  if (!fs.existsSync(bundled)) {
+    console.log('SKIP 随包 exe 冒烟：未找到 perfara/collector/resources/weaknet/WeakNet.exe（collector 产物不入库）');
+    return;
+  }
+  const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pf-wn-smoke-'));
+  const exe = path.join(tmp, 'WeakNet.exe');
+  fs.copyFileSync(bundled, exe);
+  const bare = [];
+  const ctrl = 18908;
+  const proxy = 18896;
+  try {
+    const t0 = Date.now();
+    const r = await HOST.ensure({
+      command: exe,
+      args: ['--headless', '--ctrl-port', String(ctrl), '--proxy-port', String(proxy)],
+      cwd: tmp, ctrlPort: ctrl, proxyPort: proxy,
+    });
+    check('随包 exe 启动并完成握手', r.ok === true && r.adopted === false,
+      JSON.stringify(r) + ' / ' + (Date.now() - t0) + 'ms');
+    check('随包 exe 回传指定端口', r.ctrlPort === ctrl && r.proxyPort === proxy,
+      r.ctrlPort + '/' + r.proxyPort);
+
+    const assets = read('tools/release_assets.py');
+    const mv = assets.match(/'version':\s*['"]([^'"]+)['"]/);
+    const expected = mv ? mv[1] : '';
+    check('release_assets.py 可读出 WeakNet 版本', !!expected);
+    check('随包 exe 版本与 release_assets.py 一致', !!expected && r.version === expected,
+      'exe=' + r.version + ' expected=' + expected);
+
+    const st = await HOST.call('/api/status');
+    check('随包 exe /api/status 可读', !!(st && st.version && st.limit_on === false),
+      'version=' + (st && st.version) + ' limit_on=' + (st && st.limit_on));
+    const presets = await HOST.call('/api/presets');
+    check('随包 exe 内置 17 个场景', Array.isArray(presets) && presets.length === 17,
+      'n=' + (presets && presets.length));
+    const params = await HOST.call('/api/params');
+    check('随包 exe 参数表非空', !!(params && Array.isArray(params.items) && params.items.length >= 13),
+      'n=' + (params && params.items && params.items.length));
+
+    const sd = await HOST.shutdown();
+    check('随包 exe shutdown 回收', sd.ok === true && sd.stopped === true, JSON.stringify(sd));
+    await sleep(1200);
+    check('随包 exe 回收后端口关闭', (await probePort(ctrl)) === false);
+    check('随包 exe 回收后状态清空', HOST.isAlive() === false);
+
+    // 本包 exe 的残留（上一次没退干净）：被接管后，退出时要收掉；
+    // 用户自己开的图形版有窗口，_reclaimAdopted 不会碰
+    const bare2 = spawn(exe, ['--headless', '--ctrl-port', '18906', '--proxy-port', '18894'],
+      { cwd: tmp, stdio: 'ignore', windowsHide: true });
+    bare.push(bare2);
+    let up2 = false;
+    for (let i = 0; i < 60; i++) { if (await probePort(18906)) { up2 = true; break; } await sleep(250); }
+    const r5 = await HOST.ensure({ command: exe,
+      args: ['--headless', '--ctrl-port', '18906', '--proxy-port', '18894'],
+      cwd: tmp, ctrlPort: 18906, proxyPort: 18894 });
+    check('接管随包 exe 的残留实例', up2 === true && r5.ok === true && r5.adopted === true,
+      JSON.stringify(r5));
+    const sd5 = await HOST.shutdown();
+    await sleep(800);
+    check('退出时回收随包残留引擎',
+      sd5.reclaimed >= 1 && (await probePort(18906)) === false, JSON.stringify(sd5));
+
+    // 页面启动时会静默探到已在跑的引擎并直接显示状态，这条路径不经过 ensure：
+    // 「停止弱网」得先补一次接管再收，否则点了停止进程还在
+    const bare3 = spawn(exe, ['--headless', '--ctrl-port', '18907', '--proxy-port', '18895'],
+      { cwd: tmp, stdio: 'ignore', windowsHide: true });
+    bare.push(bare3);
+    let up3 = false;
+    for (let i = 0; i < 60; i++) { if (await probePort(18907)) { up3 = true; break; } await sleep(250); }
+    const info6 = await HOST.adopt(18907, exe);
+    const sd6 = await HOST.shutdown();
+    await sleep(800);
+    check('停止时接管页面静默发现的随包引擎', up3 === true && !!info6 && info6.adopted === true,
+      JSON.stringify(info6));
+    check('停止时回收静默发现的随包引擎',
+      sd6.reclaimed >= 1 && (await probePort(18907)) === false, JSON.stringify(sd6));
+  } finally {
+    try { await HOST.shutdown(); } catch (_) {}
+    for (const p of bare) killTree(p);
+    try { HOST.stop(); } catch (_) {}
+    await sleep(400);
+    try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch (_) {}
+  }
 }
 
 function wiringPart() {
@@ -427,6 +506,7 @@ async function ipcPart() {
 
 (async () => {
   wiringPart();
+  await bundledExePart();
   await realEnginePart();
   await ipcPart();
   const bad = checks.filter((c) => !c.ok);

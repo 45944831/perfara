@@ -14,6 +14,12 @@ mkdir -p "$OUT"
 SUMMARY=()
 FAIL_NAMES=()
 
+# 用例过滤（S-09：实现在 env.sh，与 run_offline_batch.sh 共用）：
+#   bash run_deep_batch.sh weaknet_report xlsx_export   # 只跑点名的
+# 无参数 = 全跑（CI 走这条）。未点名的不启动进程；点名不存在的以 unknown-case 失败。
+SELECTED=("$@")
+RAN=()
+
 # 动态端口：每次调用各拿一个空闲端口，避免「放最后避免相互占端口」的顺序依赖。
 pick_port() {
   "$PY" -c "import socket;s=socket.socket();s.bind(('127.0.0.1',0));print(s.getsockname()[1]);s.close()"
@@ -27,6 +33,7 @@ report() {
 
 run_node() {
   local name="$1"; shift
+  _skip_if_unselected "$name" && return 0
   echo "============================================================"
   echo ">>> [$name]"
   echo "============================================================"
@@ -39,6 +46,7 @@ run_node() {
 
 run_py() {
   local name="$1"; shift
+  _skip_if_unselected "$name" && return 0
   echo "============================================================"
   echo ">>> [$name]"
   echo "============================================================"
@@ -121,11 +129,13 @@ run_py   "upload_500_leak"       perfara/tests/deep/upload_500_leak_repro.py
 run_py   "auth_default"          perfara/tests/deep/auth_default_test.py
 run_py   "metric_config_upload"  perfara/tests/test_metric_config_upload.py
 # 发布包冒烟必须有 zip 才能跑；仓库不入库大包，缺包时显式跳过（不算 FAIL）。
-SMOKE_ZIP="release/交付_20261120/Perfara_Portable_20261120_v2.1.zip"
-if [ -f "$SMOKE_ZIP" ]; then
+SMOKE_ZIP="${PERFARA_SMOKE_ZIP:-}"
+if ! _selected "zip_smoke"; then
+  echo "    [skip] zip_smoke：未点名，跳过（-- 过滤模式）"
+elif [ -n "$SMOKE_ZIP" ] && [ -f "$SMOKE_ZIP" ]; then
   run_py   "zip_smoke"           perfara/tests/deep/zip_smoke_test.py "$SMOKE_ZIP"
 else
-  echo "    [skip] zip_smoke：未找到 $SMOKE_ZIP（发布包不入库，需在本地放好）"
+  echo "    [skip] zip_smoke：未设置或未找到 PERFARA_SMOKE_ZIP（发布包不入库，需显式提供本地 zip）"
 fi
 # 接口深度用例与看板实时端到端：需要起临时服务，放最后避免相互占端口
 run_py   "api_deep"             perfara/tests/deep/api_deep_test.py
@@ -140,6 +150,12 @@ run_node "stress_scale"         ../deep/stress_scale_test.js
 run_node "security_penetration" ../deep/security_penetration_test.js
 # 属性/随机测试：固定种子 36 组随机样本 + 脱敏幂等不变量（P2-8）
 run_node "property_invariants"  ../property_invariants_test.js
+# 设备原始样本回放：无设备环境把真机 adb stdout 喂回解析函数（漏测 L1）
+run_node "device_sample_replay" ../deep/device_sample_replay_test.js
+# L3 均帧/有效率口径定量复核：证明报告剔除加载段口径 vs 测试全段口径错位（本轮新增）
+run_node "l3_frame_time_reconcile" ../deep/l3_frame_time_reconcile_test.js
+# 打包态 asar 真实接线验证：有本地包时严格断言，无包 SKIP（本轮新增）
+run_node "packed_asar_wiring"   ../deep/packed_asar_wiring_test.js
 # 备份恢复 / 损坏库识别 / 包升级回滚与损坏包拒绝
 run_py   "db_recovery"          perfara/tests/deep/db_recovery_test.py
 run_py   "package_lifecycle"    perfara/tests/deep/package_lifecycle_test.py
@@ -147,6 +163,9 @@ run_py   "package_lifecycle"    perfara/tests/deep/package_lifecycle_test.py
 run_node "uat_workflow"         ../deep/uat_workflow_test.js
 # E-3：backend 文档覆盖率棘轮（只许升不许降）
 run_py   "docstring_floor"      perfara/tests/deep/docstring_floor_test.py
+
+# 过滤模式点名了不存在的用例：直接失败，避免"跑了但什么都没验证"被当成通过。
+for _u in $(_unknown_selected); do FAIL_NAMES+=("unknown-case:$_u"); done
 
 echo
 echo "==================== 汇总 ===================="

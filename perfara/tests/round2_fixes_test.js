@@ -24,8 +24,10 @@ function check(name, cond, detail) {
   if (cond) { pass++; console.log('  PASS  ' + name); }
   else { fail++; FAILED.push(name); console.log('  FAIL  ' + name + '  -> ' + JSON.stringify(detail)); }
 }
-const adbSrc = fs.readFileSync(
-  path.resolve(__dirname, '..', '..', '_client_src', 'app', 'src', 'adb.js'), 'utf8');
+// 帧算法已拆到 adb-frame-metrics.js：源码守卫读 facade + 算法模块拼接，强度不变。
+const _srcDir = path.resolve(__dirname, '..', '..', '_client_src', 'app', 'src');
+const adbSrc = ['adb.js', 'adb-frame-metrics.js'].map(
+  f => fs.readFileSync(path.join(_srcDir, f), 'utf8')).join('\n');
 const colSrc = fs.readFileSync(
   path.resolve(__dirname, '..', '..', '_client_src', 'app', 'src', 'collector.js'), 'utf8');
 const pcSrc = fs.readFileSync(

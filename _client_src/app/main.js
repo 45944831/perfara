@@ -34,9 +34,7 @@ const phoneProxy = require('./src/phone-proxy');
 const sysproxy = require('./src/sysproxy');
 const appLabels = require('./src/app-labels');
 const appVersionInfo = require('./src/app-version');
-const { isValidVersion, normalizeVersion } = require('./src/version-scheme');
-const { fetchLatestRelease, sanitizeReleaseUrl } = require('./src/update-check');
-const { DEFAULT_APP_NAME, formatWindowTitle } = require('./src/window-title');
+// version-scheme / update-check / window-title 改由 src/main-update.js 引入，入口不再直接依赖。
 const foregroundApp = require('./src/foreground-app');
 const TraceCapture = require('./src/trace-capture');
 const { installIpcGuard } = require('./src/ipc-guard');
@@ -49,6 +47,15 @@ const {
   buildRedactedCompareMeta,
   compareNameDevicePart,
 } = require('./src/redaction');
+
+// 职责模块：会话纯工具 / 版本更新。main.js 保留 Electron 编排与 IPC 注册。
+// 报告库路径与索引函数仍留在入口：分享/对比/导出测试按名从本文件抽取函数体，
+// 拆成工厂后抽取器取不到声明，故不拆（见 docs/decisions/0001-module-boundaries.md）。
+const _sessionUtils = require('./src/main-session-utils');
+const { snapshotArr, invalidAdbArgs, extractMetricOrder, buildPcReportDataJsPayload } = _sessionUtils;
+const { createUpdateRuntime } = require('./src/main-update');
+// M-1：四平台会话状态统一由 platform-registry 管理（纯 JS，无 Electron 依赖）。
+const { createPlatformRegistry } = require('./src/platform-registry');
 
 // ─── IPC 来源校验 ────────────────────────────────────────────────────────────
 // 必须在下面任何 ipcMain.handle(...) 之前安装。S-01：报告目录里的 history/*.js
@@ -92,7 +99,7 @@ function ensureTraceCapture(deviceId) {
     // 且与曲线里的 jank 是同一图层、同一窗口）；拿不到才退回 gfxinfo framestats 的
     // 位掩码。绝不再从 perfetto 的 stdout 里猜（那条路永远是空的）。
     snapshotJank: async (pkg) => {
-      const last = perfHistory.length ? perfHistory[perfHistory.length - 1] : null;
+      const last = androidState.history.length ? androidState.history[androidState.history.length - 1] : null;
       const attr = last && last.jankAttr;
       if (attr && typeof attr === 'object'
         && typeof attr._frames === 'number' && attr._frames > 0) {
@@ -149,30 +156,22 @@ ipcMain.handle('trace-capture-cancel', async () => {
 // ─── 窗口标题 / 新版本状态 ───────────────────────────────────────────────────
 // 标题栏由主进程统一生成（应用名 + 版本号 + 新版本标记），渲染进程改不了它。
 const APP_UPDATE_CHANNEL = 'app-update';
-let latestAppUpdate = null;
-let appUpdateCheckInflight = false;
-let windowAppName = DEFAULT_APP_NAME;   // 首屏后再用 configout 里的应用名覆盖
-let cachedAppVersion = null;
 
-/** 版本号一次运行只读一次：标题栏和新版本检查共用同一来源，不会各读各的 */
-function getAppVersionCached() {
-  if (cachedAppVersion === null) cachedAppVersion = readCurrentAppVersion();
-  return cachedAppVersion;
-}
+// 主窗口引用必须在 createUpdateRuntime 之前声明：let 在模块顶层同样有 TDZ，
+// 工厂初始化时若读取 mainWindow 会直接抛 ReferenceError（打包后表现为启动即崩）。
+let mainWindow = null;
 
-function buildWindowTitle() {
-  return formatWindowTitle({
-    appName: windowAppName,
-    version: getAppVersionCached(),
-    hasUpdate: !!latestAppUpdate,
-  });
-}
-
-function applyWindowTitle() {
-  try {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setTitle(buildWindowTitle());
-  } catch (_) {}
-}
+// 版本更新与窗口标题运行时：实现全部在 main-update.js，这里只做依赖注入与 IPC 接线。
+const _update = createUpdateRuntime({
+  app, BrowserWindow, shell, path, fs,
+  versionInfo: appVersionInfo,
+  getMainWindow: () => mainWindow,
+  updateChannel: APP_UPDATE_CHANNEL,
+});
+const {
+  readCurrentAppVersion, getAppVersionCached, buildWindowTitle, applyWindowTitle,
+  broadcastAppUpdate, runAppUpdateCheck, openAppUpdate: _openAppUpdate,
+} = _update;
 
 /** 系统代理快照放用户目录：进程被强杀后下次启动还要靠它把整机代理还回去 */
 function sysproxyBackupFile() {
@@ -241,18 +240,10 @@ function sendToRendererWithTrialLog(channel, payload) {
   }
 }
 
-/**
- * 报告落盘前对采样数组做快照。
- * 之前用 JSON.parse(JSON.stringify(arr)) 深拷贝，长时采集（数千点 × 数十字段）时
- * 这一次「序列化 + 解析」要跑几百毫秒并阻塞主进程。写文件是同步的、采样对象每帧新建
- * 且之后不再改动，因此浅拷贝数组即可，省掉整轮深拷贝。
- */
-function snapshotArr(arr) {
-  return Array.isArray(arr) ? arr.slice() : [];
-}
-
 /** 低谷截图失败只提示一次，避免每 10s 刷屏 */
 const _shotWarned = new Set();
+/** 黑屏/纯色帧是主动丢弃，不是失败；同样每平台只提示一次 */
+const _shotBlankNoted = new Set();
 
 /**
  * 每拍数据进来后喂一次低谷判定；命中则异步截图（不阻塞采样）。
@@ -291,6 +282,11 @@ function _pushTroughShot(category, data, capture, logChannel) {
           }
         }).catch(() => {});
       }
+    } else if (r.dropped === 'blank') {
+      if (!_shotBlankNoted.has(category)) {
+        _shotBlankNoted.add(category);
+        sendToRenderer(logChannel, '[info] 低谷画面为黑屏/纯色，未保存截图（无有效画面可归因）');
+      }
     } else if (r.error && !_shotWarned.has(category)) {
       _shotWarned.add(category);
       sendToRenderer(logChannel, `[warn] 低谷截图失败：${r.error.message}（本轮不再提示）`);
@@ -320,98 +316,22 @@ async function _writeRunXlsxSafe(payload, dataJsPath, logChannel) {
   }
 }
 
-/**
- * adb 参数白名单校验。
- * deviceId / packageName 从渲染进程经 IPC 到达主进程，途中会被拼进 `adb -s <serial> shell …`：
- * serial 落在 adb 自己的参数位（以 - 开头会被当成选项），包名落在设备端 sh 的命令串里。
- * 设备侧命令已统一走 shellArg 转义，这里再把住主进程入口这一道，越界的输入直接拒掉。
- */
-const SAFE_DEVICE_SERIAL = /^[\w][\w.:-]{0,127}$/;
-const SAFE_PACKAGE_NAME = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,255}$/u;
-
-function invalidAdbArgs(deviceId, packageName) {
-  if (deviceId != null && !SAFE_DEVICE_SERIAL.test(String(deviceId))) {
-    return `设备序列号不合法: ${String(deviceId).slice(0, 40)}`;
-  }
-  if (packageName != null && !SAFE_PACKAGE_NAME.test(String(packageName))) {
-    return `包名不合法: ${String(packageName).slice(0, 60)}`;
-  }
-  return null;
-}
-
-/**
- * 采集参数的展示顺序：renderer 把它放在 metricConfig.__order 里随 IPC 传过来。
- * 顺序只影响展示、不参与采集过滤，因此不进入 normalizeMetricConfig 的结果；
- * 这里单独抽出，写报告时放到 payload.metricOrder，报告端据此重排卡片与图表。
- */
-function extractMetricOrder(rawCfg) {
-  if (!rawCfg || typeof rawCfg !== 'object' || !Array.isArray(rawCfg.__order)) return null;
-  const seen = new Set();
-  const out = [];
-  for (const g of rawCfg.__order) {
-    if (typeof g !== 'string' || !g || g === '__order' || seen.has(g)) continue;
-    seen.add(g);
-    out.push(g);
-  }
-  return out.length ? out : null;
-}
-
-/** PC 上报 JSON：根级 category；device 包名/应用名为 exe 文件名；deviceId 用本机 UID 作上传 uid */
-function buildPcReportDataJsPayload(pcSession, perfArr, tagArr, machineUid, metricConfig) {
-  const raw = pcSession && pcSession.exePath ? String(pcSession.exePath) : '';
-  const exeName = raw ? path.basename(raw) : 'PC';
-  const uid = String(machineUid || '').trim();
-  return {
-    category: 'pc',
-    device: {
-      name: exeName,
-      bundleId: exeName,
-      appName: exeName,
-      category: 'pc',
-      udid: '',
-      model: '',
-      osVersion: '',
-      deviceId: uid,
-    },
-    perf: snapshotArr(perfArr),
-    tag: snapshotArr(tagArr),
-    // 采集参数配置（勾选项）；报告端据此隐藏被移除指标的图表与指标行
-    metricConfig: metricConfig && typeof metricConfig === 'object' ? JSON.parse(JSON.stringify(metricConfig)) : null,
-    // 采集参数的展示顺序；报告端据此重排卡片与图表
-    metricOrder: pcSession && Array.isArray(pcSession.metricOrder) ? pcSession.metricOrder.slice() : null,
-  };
-}
-
-let mainWindow = null;
-let collector = null;
-let perfHistory = [];
-let androidTags = [];
-/** @type {{ deviceId: string, packageName: string, deviceLabel: string, appLabel: string } | null} */
-let androidSession = null;
-/**
- * 会话级指标（Android）：冷启动计时 + 本轮退出原因。
- * 存在这里而不是 collector 上：采集器 stop 后会被置 null，而报告是用户随后
- * 手动点「保存」才生成，中间隔着任意长的时间。
- */
-let androidLastLaunch = null;
-
-let iosCollector = null;
-let iosPerfHistory = [];
-let iosTags = [];
-/** @type {{ bundleId: string, execName: string, appName: string } | null} */
-let iosSession = null;
-
-let iosGpuCollector = null;
-let iosGpuHistory   = [];
-let iosGpuTags = [];
-/** @type {{ bundleId: string, appName: string, udid: string } | null} */
-let iosGpuSession = null;
-
-let pcCollector = null;
-let pcPerfHistory = [];
-let pcTags = [];
-/** @type {{ exePath: string, label: string } | null} */
-let pcSession = null;
+// ─── M-1 四平台会话状态（platform-registry）─────────────────────────────────
+// 原先四套平行变量（collector / history / tags / session / lastLaunch）收敛到
+// 一个注册表。行为保持：四平台各自独立会话、可并存；weaknetTracker 归属仍由
+// startWeaknetTracking / stopWeaknetTracking 决定，registry 不介入。
+// 各 alias 指向同一 state 对象；代际号由 begin() 递增，迟到回调被 push/release
+// 拒绝，不会污染新会话（原代码用裸变量赋值，旧回调会直接冲掉新 collector）。
+const platformRegistry = createPlatformRegistry();
+const androidState = platformRegistry.get('android');
+const iosState = platformRegistry.get('ios');
+const iosGpuState = platformRegistry.get('ios_gpu');
+const pcState = platformRegistry.get('pc');
+// 当前代际号：start 时 begin() 更新，data/stopped 回调捕获后传入 registry 方法。
+let androidGen = 0;
+let iosGen = 0;
+let iosGpuGen = 0;
+let pcGen = 0;
 
 function createWindow() {
   const iconPath = path.join(__dirname, 'icon', 'perfara.ico');
@@ -473,7 +393,7 @@ function createWindow() {
     mainWindow.webContents.on('did-finish-load', () => {
       // 首屏已出，此时再读配置补应用名（不阻塞启动）；标题仍统一由主进程生成
       try {
-        windowAppName = readAppNameFromReports();
+        _update.setWindowAppName(readAppNameFromReports());
         applyWindowTitle();
       } catch (_) {}
       if (_startupLogFlushed) return;
@@ -486,15 +406,8 @@ function createWindow() {
   } catch (_) {}
 
   mainWindow.on('closed', () => {
-    if (collector) collector.stop();
-    if (pcCollector) {
-      try {
-        pcCollector.stop();
-      } catch (_) {}
-      pcCollector = null;
-    }
-    if (iosCollector) iosCollector.stop();
-    if (iosGpuCollector) iosGpuCollector.stop();
+    // M-1：关窗统一走 registry.disposeAll()，停掉四平台仍在运行的采集器。
+    platformRegistry.disposeAll();
     mainWindow = null;
   });
 }
@@ -571,79 +484,14 @@ app.on('activate', () => {
    「新版本可用」标记和顶栏那个可点击标签（标题栏不能点，跳转入口仍在顶栏）。
    状态变量在文件顶部统一声明；离线 / 超时 / 限流 / 响应异常一律静默忽略。 */
 
-/** 版本优先读包外 version.txt（发版脚本生成，改它无需重打包 asar），否则用源码常量 */
-function readCurrentAppVersion() {
-  const candidates = [];
-  if (app.isPackaged) candidates.push(path.join(process.resourcesPath, 'version.txt'));
-  candidates.push(path.join(__dirname, 'version.txt'));
-  for (const f of candidates) {
-    try {
-      if (!fs.existsSync(f)) continue;
-      const v = String(fs.readFileSync(f, 'utf8')).trim();
-      // 旧包残留的日期式版本号（2026.11.02）不合新规范，忽略它回退到源码常量，
-      // 否则标题会显示旧格式、新版本判定也会把本地版本误当成不支持。
-      if (isValidVersion(v)) return normalizeVersion(v);
-    } catch (_) {}
-  }
-  return appVersionInfo.APP_VERSION;
-}
-
-function broadcastAppUpdate() {
-  try {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.isDestroyed()) win.webContents.send(APP_UPDATE_CHANNEL, latestAppUpdate);
-    }
-  } catch (_) {}
-  // 同一份检查结果也刷新标题栏上的「新版本可用」标记
-  applyWindowTitle();
-}
-
-async function runAppUpdateCheck() {
-  if (appUpdateCheckInflight) return latestAppUpdate;
-  appUpdateCheckInflight = true;
-  try {
-    const r = await fetchLatestRelease({
-      owner: appVersionInfo.GITHUB_OWNER,
-      repo: appVersionInfo.GITHUB_REPO,
-      currentVersion: getAppVersionCached(),
-      timeoutMs: 5000,
-    });
-    if (r && r.ok && r.update) {
-      // 带上本地版本，顶栏标签可以提示「当前 vX → 新版本 vY」
-      latestAppUpdate = { ...r.update, currentVersion: getAppVersionCached() };
-      broadcastAppUpdate();
-    }
-  } catch (_) {
-    // 离线是常态，检查失败不提示
-  } finally {
-    appUpdateCheckInflight = false;
-  }
-  return latestAppUpdate;
-}
-
 // 渲染进程首屏拿缓存（可能比后台检查更早），后续靠事件推送
-ipcMain.handle('get-app-update', () => latestAppUpdate);
+ipcMain.handle('get-app-update', () => _update.getAppUpdate());
 
 // 渲染进程同步窗口标题，避免它自己拼一个没有版本号 / 新版本标记的 document.title
-ipcMain.handle('get-window-title', () => ({
-  title: buildWindowTitle(),
-  version: getAppVersionCached(),
-  hasUpdate: !!latestAppUpdate,
-  updateTag: latestAppUpdate ? latestAppUpdate.tag : null,
-}));
+ipcMain.handle('get-window-title', () => _update.getWindowTitleInfo());
 
 // 地址固定取自主进程缓存且再过一次白名单，渲染进程不能传 URL
-ipcMain.handle('open-app-update', async () => {
-  const url = latestAppUpdate && sanitizeReleaseUrl(
-    latestAppUpdate.url, appVersionInfo.GITHUB_OWNER, appVersionInfo.GITHUB_REPO);
-  if (!url) return { ok: false, reason: '暂无可用的新版本' };
-  try {
-    await shell.openExternal(url);
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, reason: e.message || String(e) };
-  }
-});
+ipcMain.handle('open-app-update', () => _openAppUpdate());
 
 ipcMain.handle('get-devices', async () => {
   const ADB = require('./src/adb');
@@ -711,7 +559,7 @@ function startLabelResolution(deviceId, packages) {
     // 换设备/刷新列表后旧轮次自行退出，别把上一台机器的名字推到界面
     isStale: () => runId !== _labelRunId,
     // 采集中暂停：exec-out 拉资源表会占 USB 通道，宁可名字晚几分钟
-    shouldPause: () => !!collector,
+    shouldPause: () => !!androidState.collector,
     onUpdate: (items, progress) => {
       if (runId !== _labelRunId) return;
       if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -794,7 +642,7 @@ ipcMain.handle('get-pid', async (_event, deviceId, packageName) => {
   return await ADB.getPid(deviceId, packageName);
 });
 
-// 未换设备/包名时不清空 perfHistory，多次开始数据拼接到内存；清空见 android-clear-history
+// 未换设备/包名时不清空 history，多次开始数据拼接到内存；清空见 android-clear-history
 ipcMain.handle('start-collect', async (_event, deviceId, packageName, deviceLabel, appLabel, metricConfig) => {
   const badArgs = invalidAdbArgs(deviceId, packageName);
   if (badArgs) return { ok: false, reason: badArgs };
@@ -806,20 +654,21 @@ ipcMain.handle('start-collect', async (_event, deviceId, packageName, deviceLabe
   }
   // Cancel any inflight adb tasks from previous run to avoid stale logs/processes.
   try { require('./src/adb').cancelAllInflight(); } catch (_) {}
-  if (collector) collector.stop();
+  if (androidState.collector) androidState.collector.stop();
+  androidGen = platformRegistry.begin('android');
   const label = typeof appLabel === 'string' ? appLabel.trim() : '';
   const mc = metricConfig && typeof metricConfig === 'object'
     ? Collector.normalizeMetricConfig(metricConfig)
     : null;
-  androidSession = {
+  platformRegistry.setSession('android', {
     deviceId,
     packageName,
     deviceLabel: deviceLabel || deviceId,
     appLabel: label,
     metricConfig: mc,
     metricOrder: extractMetricOrder(metricConfig),
-  };
-  androidLastLaunch = null;
+  });
+  platformRegistry.setExtra('android', androidGen, 'lastLaunch', null);
   // 旁路取证的帧归因按包名取 gfxinfo，切换应用时必须同步（否则会读到上一个包的帧）
   tracePackageName = packageName;
   if (traceCapture) traceCapture.setPackageName(packageName);
@@ -828,14 +677,17 @@ ipcMain.handle('start-collect', async (_event, deviceId, packageName, deviceLabe
   // 取不到（Android 10 及更早没有 exit-info）→ null，报告显示「本机不支持」。
   try {
     const base = await require('./src/adb').getAppExitInfo(deviceId, packageName);
-    androidSession.exitBaseline = base && base.supported ? base.keys : null;
+    const sess = androidState.session;
+    sess.exitBaseline = base && base.supported ? base.keys : null;
   } catch (_) {
-    androidSession.exitBaseline = null;
+    androidState.session.exitBaseline = null;
   }
 
-  collector = new Collector(deviceId, packageName, 1000, mc);
+  const collector = new Collector(deviceId, packageName, 1000, mc);
+  platformRegistry.attach('android', androidGen, collector);
   startWeaknetTracking('android', deviceId);
   _shotWarned.delete('android');
+  _shotBlankNoted.delete('android');
   troughShots.beginRun(getBundledReportsDir(), 'android', packageName, Date.now());
   collector.on('log', (msg) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -843,7 +695,7 @@ ipcMain.handle('start-collect', async (_event, deviceId, packageName, deviceLabe
     }
   });
   collector.on('data', (data) => {
-    perfHistory.push(data);
+    platformRegistry.push('android', androidGen, data);
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('perf-data', data);
     }
@@ -852,10 +704,10 @@ ipcMain.handle('start-collect', async (_event, deviceId, packageName, deviceLabe
   collector.on('stopped', (payload) => {
     trialSession.onCollectStopped();
     // 冷启动计时挂在 stopped 上：采集器随后会被置 null，报告却是之后才生成的
-    if (payload && payload.launch) androidLastLaunch = payload.launch;
+    if (payload && payload.launch) platformRegistry.setExtra('android', androidGen, 'lastLaunch', payload.launch);
     // Ensure stale background adb tasks can't keep running/logging.
     try { require('./src/adb').cancelAllInflight(); } catch (_) {}
-    collector = null;
+    platformRegistry.release('android', androidGen);
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('collect-stopped', payload);
     }
@@ -872,7 +724,7 @@ ipcMain.handle('start-collect', async (_event, deviceId, packageName, deviceLabe
     try {
       collector.stop();
     } catch (_) {}
-    collector = null;
+    platformRegistry.release('android', androidGen);
     stopWeaknetTracking();
     return { ok: false, reason: e.message || String(e) };
   }
@@ -881,17 +733,14 @@ ipcMain.handle('start-collect', async (_event, deviceId, packageName, deviceLabe
 });
 
 ipcMain.handle('android-clear-history', async () => {
-  perfHistory = [];
-  androidTags = [];
+  platformRegistry.clear('android');
   return { ok: true };
 });
 
 ipcMain.handle('set-tags', async (_e, category, tags) => {
   const safeTags = Array.isArray(tags) ? tags : [];
-  if (category === 'android') androidTags = safeTags;
-  else if (category === 'ios') iosTags = safeTags;
-  else if (category === 'ios_gpu') iosGpuTags = safeTags;
-  else if (category === 'pc') pcTags = safeTags;
+  // 未知 category 静默忽略，与原四分支 else 行为一致。
+  if (platformRegistry.PLATFORMS.includes(category)) platformRegistry.setTags(category, safeTags);
   return { ok: true };
 });
 
@@ -922,57 +771,59 @@ ipcMain.handle('stop-collect', async () => {
   // 关机前先取诊断：采集耗时与历史截断是报告「数据完整性」的一部分
   let androidDiag = null;
   let androidSpilled = [];
-  if (collector) {
+  const runningCollector = androidState.collector;
+  if (runningCollector) {
     try {
-      androidDiag = collector.getDiagnostics();
+      androidDiag = runningCollector.getDiagnostics();
       // 1.5 先把落盘分片合并回来再 stop（stop 后临时文件会被清理）
-      androidSpilled = collector.drainHistory();
-      collector.stop();
+      androidSpilled = runningCollector.drainHistory();
+      runningCollector.stop();
     } catch (e) {
       console.error('[stop-collect]', e.message);
     }
-    collector = null;
+    platformRegistry.release('android', androidGen);
   }
   const weaknet = stopWeaknetTracking();
   // 会话级退出原因：与开始前的基线做差集 → 本轮期间的 ANR / 崩溃 / 被系统杀。
   // baseline 为 null（Android 10 及更早没有 exit-info）时不查，报告显示「本机不支持」。
+  const aSess = androidState.session;
   let sessionExit = null;
-  if (androidSession && Array.isArray(androidSession.exitBaseline)) {
+  if (aSess && Array.isArray(aSess.exitBaseline)) {
     try {
       sessionExit = await require('./src/adb').getAppExitInfo(
-        androidSession.deviceId, androidSession.packageName, androidSession.exitBaseline);
+        aSess.deviceId, aSess.packageName, aSess.exitBaseline);
     } catch (_) {
       sessionExit = null;
     }
   }
   const sessionInfo = {
-    launch: androidLastLaunch || (androidDiag && androidDiag.launch) || null,
+    launch: androidState.extra.lastLaunch || (androidDiag && androidDiag.launch) || null,
     exit: sessionExit || null,
   };
   try {
-    if (perfHistory.length > 0 && androidSession) {
+    if (androidState.history.length > 0 && aSess) {
       const disp = reportsDataJs.formatReportAppId(
-        androidSession.packageName,
-        androidSession.appLabel,
+        aSess.packageName,
+        aSess.appLabel,
       );
       const payload = {
         device: {
-          name: androidSession.deviceLabel,
+          name: aSess.deviceLabel,
           bundleId: disp,
           appName: disp,
           category: 'android',
-          deviceId: androidSession.deviceId || '',
+          deviceId: aSess.deviceId || '',
           udid: '',
         },
         // 1.5 报告合并：collector 的「分片 + 内存尾部」与主进程逐拍累积
         // 都包含内存尾部，不能 concat（会重复）。取更完整的一份：
         // 分片全部成功时两者等长；万一写盘失败，主进程那份仍是全量。
-        perf: (androidSpilled.length >= perfHistory.length
-          ? androidSpilled : snapshotArr(perfHistory)),
-        tag: snapshotArr(androidTags),
+        perf: (androidSpilled.length >= androidState.history.length
+          ? androidSpilled : snapshotArr(androidState.history)),
+        tag: snapshotArr(androidState.tags),
         // 采集参数配置：报告端据此隐藏被移除指标的图表与指标行；metricOrder 据此重排
-        metricConfig: androidSession.metricConfig || null,
-        metricOrder: androidSession.metricOrder || null,
+        metricConfig: aSess.metricConfig || null,
+        metricOrder: aSess.metricOrder || null,
         shots: troughShots.getShots('android'),
         // 采集期诊断（逐拍耗时 / 历史截断 / UID）：写进口径元数据，
         // 让「采样点变稀」「长时丢点」有据可查，而不是靠猜
@@ -999,7 +850,7 @@ ipcMain.handle('stop-collect', async () => {
 });
 
 ipcMain.handle('export-data', async (_event, format) => {
-  if (perfHistory.length === 0) return { ok: false, reason: '没有数据可导出' };
+  if (androidState.history.length === 0) return { ok: false, reason: '没有数据可导出' };
 
   const { filePath, canceled } = await dialog.showSaveDialog(mainWindow, {
     title: '导出性能数据',
@@ -1015,9 +866,9 @@ ipcMain.handle('export-data', async (_event, format) => {
   try {
     const ext = path.extname(filePath).toLowerCase();
     if (ext === '.json') {
-      fs.writeFileSync(filePath, JSON.stringify({ perf: perfHistory, tag: androidTags || [] }, null, 2), 'utf8');
+      fs.writeFileSync(filePath, JSON.stringify({ perf: androidState.history, tag: androidState.tags || [] }, null, 2), 'utf8');
     } else {
-      fs.writeFileSync(filePath, Exporter.toCSV(perfHistory), 'utf8');
+      fs.writeFileSync(filePath, Exporter.toCSV(androidState.history), 'utf8');
     }
     return { ok: true, filePath };
   } catch (e) {
@@ -1045,12 +896,13 @@ ipcMain.handle('pc-start-collect', async (_e, exePath, metricConfig) => {
     const s = Math.max(0, Math.floor(Number(trial.remainingSec) || 0));
     mainWindow.webContents.send('pc-collect-log', `试用剩余: ${s}s`);
   }
-  if (pcCollector) {
+  if (pcState.collector) {
     try {
-      pcCollector.stop('restart');
+      pcState.collector.stop('restart');
     } catch (_) {}
-    pcCollector = null;
+    platformRegistry.release('pc', pcGen);
   }
+  pcGen = platformRegistry.begin('pc');
   const raw = String(exePath || '').trim();
   const abs = path.normalize(path.resolve(raw));
   if (!raw || !fs.existsSync(abs)) {
@@ -1072,8 +924,9 @@ ipcMain.handle('pc-start-collect', async (_e, exePath, metricConfig) => {
   const mc = metricConfig && typeof metricConfig === 'object'
     ? PcCollectorMod.normalizePcMetricConfig(metricConfig)
     : null;
-  pcSession = { exePath: abs, label, metricConfig: mc, metricOrder: extractMetricOrder(metricConfig) };
-  pcCollector = new PcCollector(abs, mc);
+  platformRegistry.setSession('pc', { exePath: abs, label, metricConfig: mc, metricOrder: extractMetricOrder(metricConfig) });
+  const pcCollector = new PcCollector(abs, mc);
+  platformRegistry.attach('pc', pcGen, pcCollector);
   startWeaknetTracking('pc');
   pcCollector.on('log', (msg) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1081,14 +934,14 @@ ipcMain.handle('pc-start-collect', async (_e, exePath, metricConfig) => {
     }
   });
   pcCollector.on('data', (data) => {
-    pcPerfHistory.push(data);
+    platformRegistry.push('pc', pcGen, data);
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('pc-perf-data', data);
     }
   });
   pcCollector.on('stopped', (payload) => {
     trialSession.onCollectStopped();
-    pcCollector = null;
+    platformRegistry.release('pc', pcGen);
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('pc-collect-stopped', payload);
     }
@@ -1101,8 +954,8 @@ ipcMain.handle('pc-start-collect', async (_e, exePath, metricConfig) => {
   try {
     await pcCollector.start();
   } catch (e) {
-    pcCollector = null;
-    pcSession = null;
+    platformRegistry.release('pc', pcGen);
+    platformRegistry.setSession('pc', null);
     return { ok: false, reason: e.message || String(e) };
   }
   trialSession.onCollectStarted(app, getMachineUid, activationStore, readConfigOut, sendToRendererWithTrialLog);
@@ -1111,19 +964,19 @@ ipcMain.handle('pc-start-collect', async (_e, exePath, metricConfig) => {
 
 ipcMain.handle('pc-stop-collect', async () => {
   trialSession.onCollectStopped();
-  if (pcCollector) {
+  if (pcState.collector) {
     try {
-      pcCollector.stop();
+      pcState.collector.stop();
     } catch (e) {
       console.error('[pc-stop-collect]', e.message);
     }
-    pcCollector = null;
+    platformRegistry.release('pc', pcGen);
   }
   const weaknet = stopWeaknetTracking();
   try {
-    if (pcPerfHistory.length > 0 && pcSession) {
+    if (pcState.history.length > 0 && pcState.session) {
       const payload = buildPcReportDataJsPayload(
-        pcSession, pcPerfHistory, pcTags, getMachineUid(), pcSession.metricConfig,
+        pcState.session, pcState.history, pcState.tags, getMachineUid(), pcState.session.metricConfig,
       );
       payload.weaknet = weaknet || undefined;
       const dataJsPath = reportsDataJs.writeDataJs(payload);
@@ -1136,13 +989,12 @@ ipcMain.handle('pc-stop-collect', async () => {
 });
 
 ipcMain.handle('pc-clear-history', async () => {
-  pcPerfHistory = [];
-  pcTags = [];
+  platformRegistry.clear('pc');
   return { ok: true };
 });
 
 ipcMain.handle('export-pc-data', async (_e, format) => {
-  if (pcPerfHistory.length === 0) return { ok: false, reason: '没有数据可导出' };
+  if (pcState.history.length === 0) return { ok: false, reason: '没有数据可导出' };
 
   const { filePath, canceled } = await dialog.showSaveDialog(mainWindow, {
     title: '导出 PC 性能数据',
@@ -1160,11 +1012,11 @@ ipcMain.handle('export-pc-data', async (_e, format) => {
     if (ext === '.json') {
       fs.writeFileSync(
         filePath,
-        JSON.stringify({ perf: pcPerfHistory, tag: pcTags || [] }, null, 2),
+        JSON.stringify({ perf: pcState.history, tag: pcState.tags || [] }, null, 2),
         'utf8',
       );
     } else {
-      fs.writeFileSync(filePath, Exporter.toCSV(pcPerfHistory), 'utf8');
+      fs.writeFileSync(filePath, Exporter.toCSV(pcState.history), 'utf8');
     }
     return { ok: true, filePath };
   } catch (e) {
@@ -1522,7 +1374,7 @@ ipcMain.handle('ios-get-apps', async () => {
   });
 });
 
-// 未换设备/应用时不清空 iosPerfHistory；清空见 ios-clear-history
+// 未换设备/应用时不清空 history；清空见 ios-clear-history
 ipcMain.handle('ios-start-collect', async (_event, bundleId, execName, appName, udid, metricConfig) => {
   const trial = trialSession.canStartCollect(app, getMachineUid, activationStore, readConfigOut);
   if (!trial.ok) return { ok: false, reason: trial.reason };
@@ -1530,48 +1382,51 @@ ipcMain.handle('ios-start-collect', async (_event, bundleId, execName, appName, 
     const s = Math.max(0, Math.floor(Number(trial.remainingSec) || 0));
     mainWindow.webContents.send('ios-collect-log', `试用剩余: ${s}s`);
   }
-  if (iosCollector) iosCollector.stop();
+  if (iosState.collector) iosState.collector.stop();
+  iosGen = platformRegistry.begin('ios');
   const mc = metricConfig && typeof metricConfig === 'object'
     ? IosCollector.normalizeMetricConfig(metricConfig)
     : null;
-  iosSession = {
+  platformRegistry.setSession('ios', {
     bundleId,
     execName: execName || '',
     appName: appName || bundleId,
     udid: udid != null ? String(udid).trim() : '',
     metricConfig: mc,
     metricOrder: extractMetricOrder(metricConfig),
-  };
+  });
   iosLog.separator(`ios-start-collect bundleId=${bundleId} execName=${execName || ''}`);
 
-  iosCollector = new IosCollector(bundleId, execName || '', mc);
+  const collector = new IosCollector(bundleId, execName || '', mc);
+  platformRegistry.attach('ios', iosGen, collector);
   startWeaknetTracking('ios');
   _shotWarned.delete('ios');
+  _shotBlankNoted.delete('ios');
   troughShots.beginRun(getBundledReportsDir(), 'ios', bundleId, Date.now());
-  iosCollector.on('log', msg => {
+  collector.on('log', msg => {
     if (mainWindow && !mainWindow.isDestroyed())
       mainWindow.webContents.send('ios-collect-log', msg);
   });
-  iosCollector.on('data', data => {
-    iosPerfHistory.push(data);
+  collector.on('data', data => {
+    platformRegistry.push('ios', iosGen, data);
     if (mainWindow && !mainWindow.isDestroyed())
       mainWindow.webContents.send('ios-perf-data', data);
-    _pushTroughShot('ios', data, () => require('./src/ios-screen').captureIosScreen(iosSession.udid), 'ios-collect-log');
+    _pushTroughShot('ios', data, () => require('./src/ios-screen').captureIosScreen(iosState.session.udid), 'ios-collect-log');
   });
-  iosCollector.on('sysmon-missing', () => {
+  collector.on('sysmon-missing', () => {
     iosLog.write('[ios] 收到 {"code":0}，未匹配到目标进程 — 停止采集');
     trialSession.onCollectStopped();
-    iosCollector = null;
+    platformRegistry.release('ios', iosGen);
     if (mainWindow && !mainWindow.isDestroyed())
       mainWindow.webContents.send('ios-collect-stopped', { reason: 'sysmon-missing' });
   });
-  iosCollector.on('error', err => {
+  collector.on('error', err => {
     if (mainWindow && !mainWindow.isDestroyed())
       mainWindow.webContents.send('ios-collect-error', err.message);
   });
 
   try {
-    await iosCollector.start();
+    await collector.start();
   } catch (e) {
     return { ok: false, reason: e.message };
   }
@@ -1580,27 +1435,27 @@ ipcMain.handle('ios-start-collect', async (_event, bundleId, execName, appName, 
 });
 
 ipcMain.handle('ios-clear-history', async () => {
-  iosPerfHistory = [];
-  iosTags = [];
+  platformRegistry.clear('ios');
   return { ok: true };
 });
 
 ipcMain.handle('ios-stop-collect', async () => {
   trialSession.onCollectStopped();
-  if (iosCollector) {
+  if (iosState.collector) {
     try {
-      iosCollector.stop();
+      iosState.collector.stop();
     } catch (e) {
       console.error('[ios-stop-collect]', e.message);
     }
-    iosCollector = null;
+    platformRegistry.release('ios', iosGen);
   }
   const weaknet = stopWeaknetTracking();
   try {
-    if (iosPerfHistory.length > 0 && iosSession) {
+    const iSess = iosState.session;
+    if (iosState.history.length > 0 && iSess) {
       const disp = reportsDataJs.formatReportAppId(
-        iosSession.bundleId,
-        iosSession.appName,
+        iSess.bundleId,
+        iSess.appName,
       );
       const payload = {
         device: {
@@ -1609,12 +1464,12 @@ ipcMain.handle('ios-stop-collect', async () => {
           appName: disp,
           category: 'ios',
           deviceId: '',
-          udid: iosSession.udid || '',
+          udid: iSess.udid || '',
         },
-        perf: snapshotArr(iosPerfHistory),
-        tag: snapshotArr(iosTags),
-        metricConfig: iosSession.metricConfig || null,
-        metricOrder: iosSession.metricOrder || null,
+        perf: snapshotArr(iosState.history),
+        tag: snapshotArr(iosState.tags),
+        metricConfig: iSess.metricConfig || null,
+        metricOrder: iSess.metricOrder || null,
         shots: troughShots.getShots('ios'),
         weaknet: weaknet || undefined,
       };
@@ -1629,7 +1484,7 @@ ipcMain.handle('ios-stop-collect', async () => {
 });
 
 ipcMain.handle('ios-export-data', async (_event, format) => {
-  if (iosPerfHistory.length === 0) return { ok: false, reason: '没有数据可导出' };
+  if (iosState.history.length === 0) return { ok: false, reason: '没有数据可导出' };
 
   const { filePath, canceled } = await dialog.showSaveDialog(mainWindow, {
     title: '导出 iOS 性能数据',
@@ -1645,8 +1500,8 @@ ipcMain.handle('ios-export-data', async (_event, format) => {
   try {
     const ext = path.extname(filePath).toLowerCase();
     const content = ext === '.json'
-      ? JSON.stringify({ perf: iosPerfHistory, tag: iosTags || [] }, null, 2)
-      : _iosToCSV(iosPerfHistory);
+      ? JSON.stringify({ perf: iosState.history, tag: iosState.tags || [] }, null, 2)
+      : _iosToCSV(iosState.history);
     fs.writeFileSync(filePath, content, 'utf8');
     return { ok: true, filePath };
   } catch (e) {
@@ -1657,12 +1512,11 @@ ipcMain.handle('ios-export-data', async (_event, format) => {
 // ─── iOS GPU IPC Handlers ─────────────────────────────────────────────────────
 
 ipcMain.handle('ios-gpu-clear-history', async () => {
-  iosGpuHistory = [];
-  iosGpuTags = [];
+  platformRegistry.clear('ios_gpu');
   return { ok: true };
 });
 
-// 同一页面未换设备/应用时不在此清空 iosGpuHistory，多次开始与图表均接续上一轮数据；清空见 ios-gpu-clear-history（换设备/换应用）
+// 同一页面未换设备/应用时不在此清空 history，多次开始与图表均接续上一轮数据；清空见 ios-gpu-clear-history（换设备/换应用）
 ipcMain.handle('ios-gpu-start-collect', async (_event, meta) => {
   const trial = trialSession.canStartCollect(app, getMachineUid, activationStore, readConfigOut);
   if (!trial.ok) return { ok: false, reason: trial.reason };
@@ -1670,8 +1524,9 @@ ipcMain.handle('ios-gpu-start-collect', async (_event, meta) => {
     const s = Math.max(0, Math.floor(Number(trial.remainingSec) || 0));
     mainWindow.webContents.send('ios-gpu-log', `试用剩余: ${s}s`);
   }
-  if (iosGpuCollector) iosGpuCollector.stop();
-  iosGpuSession = meta && typeof meta === 'object'
+  if (iosGpuState.collector) iosGpuState.collector.stop();
+  iosGpuGen = platformRegistry.begin('ios_gpu');
+  const gpuSession = meta && typeof meta === 'object'
     ? {
         bundleId: meta.bundleId || '',
         appName: meta.appName || meta.bundleId || '',
@@ -1683,56 +1538,59 @@ ipcMain.handle('ios-gpu-start-collect', async (_event, meta) => {
       }
     : null;
   // iOS GPU 页只有一组指标：未勾选时无需采集（此时也没有任何可用数据）
-  if (iosGpuSession && iosGpuSession.metricConfig && iosGpuSession.metricConfig.gpu === false) {
-    iosGpuSession = null;
+  if (gpuSession && gpuSession.metricConfig && gpuSession.metricConfig.gpu === false) {
+    platformRegistry.setSession('ios_gpu', null);
     return { ok: false, reason: '已在「采集参数」中移除 GPU，本次无可采集的参数' };
   }
+  platformRegistry.setSession('ios_gpu', gpuSession);
   iosLog.separator('ios-gpu-start-collect');
 
-  iosGpuCollector = new IosGpuCollector();
+  const collector = new IosGpuCollector();
+  platformRegistry.attach('ios_gpu', iosGpuGen, collector);
   startWeaknetTracking('ios_gpu');
-  iosGpuCollector.on('log', msg => {
+  collector.on('log', msg => {
     if (mainWindow && !mainWindow.isDestroyed())
       mainWindow.webContents.send('ios-gpu-log', msg);
   });
-  iosGpuCollector.on('data-batch', batch => {
+  collector.on('data-batch', batch => {
     if (!Array.isArray(batch)) return;
-    for (const d of batch) iosGpuHistory.push(d);
+    for (const d of batch) platformRegistry.push('ios_gpu', iosGpuGen, d);
     if (mainWindow && !mainWindow.isDestroyed())
       mainWindow.webContents.send('ios-gpu-data-batch', batch);
   });
-  iosGpuCollector.on('error', err => {
+  collector.on('error', err => {
     if (mainWindow && !mainWindow.isDestroyed())
       mainWindow.webContents.send('ios-gpu-error', err.message);
   });
 
   try {
-    await iosGpuCollector.start(iosGpuSession);
+    await collector.start(gpuSession);
   } catch (e) {
     return { ok: false, reason: e.message };
   }
   trialSession.onCollectStarted(app, getMachineUid, activationStore, readConfigOut, sendToRendererWithTrialLog);
-  const m = iosGpuCollector.iosMajor;
+  const m = collector.iosMajor;
   return { ok: true, iosGpuMajor: typeof m === 'number' ? m : 0 };
 });
 
 ipcMain.handle('ios-gpu-stop-collect', async () => {
   trialSession.onCollectStopped();
-  // 先 stop 采集器：iOS17+ 会 flush 缓冲行并 emit data-batch，主进程才能把最后一段并入 iosGpuHistory
-  if (iosGpuCollector) {
+  // 先 stop 采集器：iOS17+ 会 flush 缓冲行并 emit data-batch，主进程才能把最后一段并入 history
+  if (iosGpuState.collector) {
     try {
-      iosGpuCollector.stop();
+      iosGpuState.collector.stop();
     } catch (e) {
       console.error('[ios-gpu-stop-collect]', e.message);
     }
-    iosGpuCollector = null;
+    platformRegistry.release('ios_gpu', iosGpuGen);
   }
   const weaknet = stopWeaknetTracking();
   try {
-    if (iosGpuHistory.length > 0 && iosGpuSession) {
+    const gSess = iosGpuState.session;
+    if (iosGpuState.history.length > 0 && gSess) {
       const disp = reportsDataJs.formatReportAppId(
-        iosGpuSession.bundleId,
-        iosGpuSession.appName,
+        gSess.bundleId,
+        gSess.appName,
       );
       const payload = {
         device: {
@@ -1741,12 +1599,12 @@ ipcMain.handle('ios-gpu-stop-collect', async () => {
           appName: disp,
           category: 'ios_gpu',
           deviceId: '',
-          udid: iosGpuSession.udid || '',
+          udid: gSess.udid || '',
         },
-        perf: snapshotArr(iosGpuHistory),
-        tag: snapshotArr(iosGpuTags),
-        metricConfig: iosGpuSession.metricConfig || null,
-        metricOrder: iosGpuSession.metricOrder || null,
+        perf: snapshotArr(iosGpuState.history),
+        tag: snapshotArr(iosGpuState.tags),
+        metricConfig: gSess.metricConfig || null,
+        metricOrder: gSess.metricOrder || null,
         weaknet: weaknet || undefined,
       };
       const dataJsPath = reportsDataJs.writeDataJs(payload);
@@ -1760,7 +1618,7 @@ ipcMain.handle('ios-gpu-stop-collect', async () => {
 });
 
 ipcMain.handle('ios-gpu-export-data', async (_event, format) => {
-  if (iosGpuHistory.length === 0) return { ok: false, reason: '没有数据可导出' };
+  if (iosGpuState.history.length === 0) return { ok: false, reason: '没有数据可导出' };
 
   const { filePath, canceled } = await dialog.showSaveDialog(mainWindow, {
     title: '导出 iOS GPU 性能数据',
@@ -1776,8 +1634,8 @@ ipcMain.handle('ios-gpu-export-data', async (_event, format) => {
   try {
     const ext = path.extname(filePath).toLowerCase();
     const content = ext === '.json'
-      ? JSON.stringify({ perf: iosGpuHistory, tag: iosGpuTags || [] }, null, 2)
-      : _iosGpuToCSV(iosGpuHistory);
+      ? JSON.stringify({ perf: iosGpuState.history, tag: iosGpuState.tags || [] }, null, 2)
+      : _iosGpuToCSV(iosGpuState.history);
     fs.writeFileSync(filePath, content, 'utf8');
     return { ok: true, filePath };
   } catch (e) {
@@ -1992,7 +1850,7 @@ ipcMain.handle('weaknet-phone', async (_e, req) => {
     // 采集期间接管/解除手机，报告里的来源标签要跟着变，不能停在开始采集那一刻
     const syncPhoneUsb = () => {
       try {
-        const dev = androidSession && androidSession.deviceId;
+        const dev = androidState.session && androidState.session.deviceId;
         weaknetTracker.setPhoneUsb(!!(dev && phoneProxy.heldPort(dev)));
       } catch (_) {}
     };

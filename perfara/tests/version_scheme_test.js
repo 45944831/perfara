@@ -84,11 +84,14 @@ check('APP_VERSION 符合新规范', VS.isValidVersion(VER.APP_VERSION), VER.APP
 
 // ── 4. 接线 ────────────────────────────────────────────────────────────────
 console.log('\n[D] 接线一致性');
-const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8');
+// 版本读取实现已拆到 src/main-update.js，守卫读「入口 + 职责模块」拼接文本。
+const main = fs.readFileSync(path.join(APP, 'main.js'), 'utf8')
+  + '\n' + fs.readFileSync(path.join(APP, 'src', 'main-update.js'), 'utf8');
 const zipTool = fs.readFileSync(path.join(ROOT, 'tools', 'make_release_zip.py'), 'utf8');
 const pyScheme = fs.readFileSync(path.join(ROOT, 'tools', 'version_scheme.py'), 'utf8');
 check('main 校验 version.txt 格式', main.indexOf('isValidVersion(v)') !== -1 && main.indexOf('normalizeVersion(v)') !== -1);
-check('main 引入版本规则模块', main.indexOf("require('./src/version-scheme')") !== -1);
+// 版本规则模块现由 src/main-update.js 引入（相对路径少一层 src/），入口经工厂间接使用。
+check('main 引入版本规则模块', /require\('\.\/(?:src\/)?version-scheme'\)/.test(main));
 check('update-check 过滤旧日期 tag', fs.readFileSync(path.join(APP, 'src', 'update-check.js'), 'utf8').indexOf('legacy date-based tag') !== -1);
 check('发版支持 --app-version=next', zipTool.indexOf("app_ver_arg == 'next'") !== -1);
 check('发版不再按当天日期推断', !/strftime\(['"]%Y\.%m\.%d['"]\)/.test(zipTool));

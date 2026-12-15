@@ -29,7 +29,7 @@ VENV = ROOT / "tools" / ".venv" / "Scripts" / "python.exe"
 PY = str(VENV) if VENV.exists() else sys.executable
 
 # 与 tests/env.sh 同一解析顺序：显式 NODE_PATH 优先，否则用托管的 workspace。
-DEFAULT_NODE_MODULES = "C:/Users/user/.workbuddy-ai/binaries/node/workspace/node_modules"
+DEFAULT_NODE_MODULES = str(ROOT / "_client_src" / "app" / "node_modules")
 NODE_PATH = os.environ.get("NODE_PATH") or DEFAULT_NODE_MODULES
 
 ENV = os.environ.copy()

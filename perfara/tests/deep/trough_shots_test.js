@@ -215,6 +215,10 @@ check('perf.html 标记优先用小图', /s\.thumbUrl\s*\|\|\s*s\.thumb/.test(pe
 const shotsSrc = fs.readFileSync(path.join(APP, 'src', 'trough-shots.js'), 'utf8');
 check('截图另存小图（曲线/缩略条用）', /THUMB_WIDTH/.test(shotsSrc) && /thumbUrl/.test(shotsSrc), true);
 check('feed 把 jank 上下文透传给判定器', /detector\.push\(fps,\s*ts,\s*ctx\)/.test(shotsSrc), true);
+// 纯色/黑屏帧不是可归因证据（2026-12-15 真机批次）：判定与接线都要在
+const validitySrc = fs.readFileSync(path.join(APP, 'src', 'trough-frame-validity.js'), 'utf8');
+check('截图过滤纯色/黑屏帧且真实接线',
+  /analyzeFrame/.test(validitySrc) && /isBlankFrame\(img\.toBitmap\(\)/.test(shotsSrc), true);
 
 const detectorSrc = fs.readFileSync(path.join(APP, 'src', 'trough-detector.js'), 'utf8');
 check('判定器含跌落武装与稳态抑制', /_armed/.test(detectorSrc)
@@ -233,7 +237,9 @@ check('缩略图条说明已排除静置/加载限帧', /静置/.test(stripSrc),
 check('缩略图条把截图同步到曲线', /chartMgr\.pushTroughShot/.test(stripSrc), true);
 check('缩略图条点击标记打开大图', /onTroughShotClick\(openOverlay\)/.test(stripSrc), true);
 
-const adbSrc = fs.readFileSync(path.join(APP, 'src', 'adb.js'), 'utf8');
+// 截图实现已拆到 adb-transport.js：源码守卫读 facade + transport 拼接，强度不变。
+const adbSrc = ['adb.js', 'adb-transport.js'].map(
+  f => fs.readFileSync(path.join(APP, 'src', f), 'utf8')).join('\n');
 check('adb.js 导出 captureScreen', /captureScreen/.test(adbSrc), true);
 check('截图走 exec-out（避免 Windows 换行破坏 PNG）', /'exec-out', 'screencap', '-p'/.test(adbSrc), true);
 

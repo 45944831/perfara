@@ -19,8 +19,9 @@ Module._load = function (request) {
   return _origLoad.apply(this, arguments);
 };
 
-const APP = 'E:/WorkBuddy1/2026-10-19-13-59-27/_client_src/app';
-process.resourcesPath = 'E:/WorkBuddy1/2026-10-19-13-59-27/perfara/collector/resources';
+const PROJ = process.env.PERFARA_PROJECT_ROOT || path.resolve(__dirname, '..', '..', '..');
+const APP = path.join(PROJ, '_client_src', 'app');
+process.resourcesPath = path.join(PROJ, 'perfara', 'collector', 'resources');
 
 const ADB = require(path.join(APP, 'src/adb.js'));
 const CollectorMod = require(path.join(APP, 'src/collector.js'));

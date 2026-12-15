@@ -64,20 +64,31 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // 纯函数实现已拆到 weaknet-model.js（UMD，见 window.WeaknetModel）；
+  // 这里保留同名局部入口，页面其余代码无需改动。若模块未加载则退回内联实现。
+  const _model = (typeof window !== 'undefined' && window.WeaknetModel) || null;
   /** 名字按 Unicode 码点算字数：中文 1 个字、emoji 也算 1 个字，不会截出半个代理对 */
   function capName(s) {
+    if (_model) return _model.capName(s);
     const str = String(s == null ? '' : s);
     const chars = Array.from(str);
     return chars.length > NAME_MAX ? chars.slice(0, NAME_MAX).join('') : str;
   }
 
   // ── DOM ────────────────────────────────────────────────────────────────────
-  function el(tag, cls, text) {
-    const n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
-  }
+  // 元素构造与提示文案统一走 weaknet-dom.js（window.WeaknetDom），
+  // 页面只保留事件接线与状态迁移。脚本缺失时兜底内联，避免整页空白。
+  const _dom = window.WeaknetDom || {
+    el(tag, cls, text) {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text;
+      return n;
+    },
+    comboStepsHint: (max) => '按顺序播放（最多 ' + max + ' 段，每段都要有时长）',
+    nameHint: (max) => '最多 ' + max + ' 字',
+  };
+  const el = _dom.el;
 
   function buildDom() {
     if (st.dom) return st.dom;
@@ -430,11 +441,13 @@
   }
 
   function stepSeconds(step) {
+    if (_model) return _model.stepSeconds(step);
     return Math.max(0, (Number(step && step.minutes) || 0) * 60
       + (Number(step && step.seconds) || 0));
   }
 
   function fmtClock(sec) {
+    if (_model) return _model.fmtClock(sec);
     const s = Math.max(0, Math.round(Number(sec) || 0));
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
@@ -473,8 +486,8 @@
       const capped = capName(name.value);
       if (capped !== name.value) name.value = capped;
     });
-    const nameHint = el('span', 'wn-ce-hint', '最多 ' + NAME_MAX + ' 字');
-    rowName.append(lab, name, nameHint);
+    const nameHintEl = el('span', 'wn-ce-hint', _dom.nameHint(NAME_MAX));
+    rowName.append(lab, name, nameHintEl);
 
     const loopRow = el('label', 'wn-ce-loop');
     const loop = el('input');
@@ -482,7 +495,7 @@
     loop.id = 'wn-ce-loop';
     loopRow.append(loop, el('span', null, '播完回到第一段（不勾则停在最后一段）'));
 
-    const stepsH = el('div', 'wn-cat-t', '按顺序播放（最多 ' + MAX_COMBO_STEPS + ' 段，每段都要有时长）');
+    const stepsH = el('div', 'wn-cat-t', _dom.comboStepsHint(MAX_COMBO_STEPS));
     const steps = el('div', 'wn-ce-steps');
     steps.id = 'wn-ce-steps';
     const add = el('button', 'wn-mini', '＋ 添加一段');

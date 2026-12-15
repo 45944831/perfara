@@ -1,5 +1,19 @@
 # docs 索引
 
+## 先看这些
+
+| 文档 | 用途 |
+|---|---|
+| [PROJECT_STATUS.md](PROJECT_STATUS.md) | 当前主线状态、已落地改进和暂缓边界 |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | 目录职责、大入口职责地图、数据流和变更风险边界 |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | 统一命令入口、环境变量和协作步骤 |
+| [TESTING.md](TESTING.md) | 测试套件、依赖、SKIP 和失败处理 |
+| [RELEASE.md](RELEASE.md) | 构建、发布和两段式守卫 |
+| [TERMINOLOGY.md](TERMINOLOGY.md) | 产品命名和测试术语约定 |
+| [decisions/](decisions/) | 会影响协作或发布边界的决策记录 |
+
+项目根目录的 [README.md](../README.md) 负责产品和用户入口；本页负责维护和协作入口。带日期的报告仍按历史存档处理。
+
 ## 当前有效（维护者先读）
 
 | 文档 | 说明 |

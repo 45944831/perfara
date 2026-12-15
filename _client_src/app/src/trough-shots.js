@@ -5,6 +5,7 @@ const fs   = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { TroughDetector } = require('./trough-detector');
+const { isBlankFrame } = require('./trough-frame-validity');
 
 const MAX_WIDTH = 900;
 const JPEG_QUALITY = 82;
@@ -62,7 +63,7 @@ function resetAll() {
  * @param {number|null} fps
  * @param {() => Promise<Buffer>} capture 返回 PNG 字节
  * @param {object|null} [ctx] 本拍卡顿证据（jank/bigJank/jankRate），用于排除静置/加载限帧
- * @returns {Promise<{meta?:object, hit:boolean, error?:Error}>}
+ * @returns {Promise<{meta?:object, hit:boolean, dropped?:string, error?:Error}>}
  */
 async function feed(category, ts, fps, capture, ctx) {
   const run = _runs.get(category);
@@ -74,6 +75,9 @@ async function feed(category, ts, fps, capture, ctx) {
   try {
     const png = await capture();
     const meta = savePng(run, png, hit);
+    // 纯色/黑屏帧不是可归因证据：判定器已消耗本次命中，但不落盘、不推 UI，
+    // 后续恢复武装再截下一张（避免同一次黑屏连刷）。
+    if (!meta) return { hit: true, dropped: 'blank' };
     return { hit: true, meta };
   } catch (error) {
     return { hit: true, error };
@@ -82,10 +86,16 @@ async function feed(category, ts, fps, capture, ctx) {
   }
 }
 
+/**
+ * @returns {object|null} 截图元数据；纯色/黑屏帧返回 null（不落盘）
+ */
 function savePng(run, png, hit) {
   const img = nativeImage.createFromBuffer(png);
   if (img.isEmpty()) throw new Error('截图解码失败');
-  const { width } = img.getSize();
+  const { width, height } = img.getSize();
+  // 内容校验放在 resize / JPEG 编码前：黑屏帧直接丢弃，不写垃圾文件，
+  // 也不会出现在缩略图条、曲线标记和报告画廊里。
+  if (isBlankFrame(img.toBitmap(), width, height)) return null;
   const out = width > MAX_WIDTH ? img.resize({ width: MAX_WIDTH, quality: 'good' }) : img;
   const jpeg = out.toJPEG(JPEG_QUALITY);
   if (!jpeg || jpeg.length < 500) throw new Error('截图编码失败');

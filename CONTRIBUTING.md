@@ -1,5 +1,15 @@
 # 参与开发
 
+## 从哪里开始
+
+先运行 `python tools/project.py doctor`，再按 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) 选择测试入口。当前主线边界、暂缓的高风险工作和测试跳过规则分别见 [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) 与 [docs/TESTING.md](docs/TESTING.md)。
+
+提交前至少完成：
+
+- 受影响的离线、深度或 API 回归；真机改动补充真实设备验证或明确记录 `SKIP` 原因。
+- `python tools/check_test_registration.py`、相关静态守卫和 `git diff --check`。
+- PR 模板中的采集口径、schema、产物重建和敏感数据检查。
+
 ## 环境
 
 - Node.js 20+（前端与 Electron 客户端，`_client_src/app`）

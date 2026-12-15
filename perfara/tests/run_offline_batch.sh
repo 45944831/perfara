@@ -1,5 +1,12 @@
 #!/bin/bash
 # 批量运行离线测试套件（不含真机、不含需外部服务的）
+#
+# 用法：
+#   bash perfara/tests/run_offline_batch.sh                 # 跑全部用例（CI 走这条）
+#   bash perfara/tests/run_offline_batch.sh jank_algo a11y  # 只跑点名的用例
+#
+# 过滤是"先跳过再执行"：未点名的用例不会启动进程，只打印一行 skip，
+# 这样局部回归不用等整套跑完。点名了但不存在时会直接报错，避免拼错名字白跑一趟。
 _HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_HERE/env.sh"          # S-09：项目根 / NODE / PY 统一在此解析（原来三套脚本各写一份）
 OUT=perfara/tests/_run_out
@@ -8,6 +15,10 @@ mkdir -p "$OUT"
 #    子进程（尤其 adb）会把 TMP 当目录用而失败。用全新名字。
 RUNLOG="$(mktemp)"
 FAILED=()
+# 用例过滤（S-09：实现在 env.sh，两套批处理共用）。无参数 = 全跑。
+SELECTED=("$@")
+RAN=()
+
 
 # ⚠️ 退出码必须直接取被测进程的：写成 `cmd | tail` 再取 $? 拿到的是 tail 的状态，
 #    永远 0 —— 之前整套批量「全绿」其实可能是假的。
@@ -20,6 +31,7 @@ _emit() {
 
 run_node() {
   local name="$1"; shift
+  _skip_if_unselected "$name" && return 0
   echo "============================================================"
   echo ">>> [$name]"
   echo "============================================================"
@@ -32,6 +44,7 @@ run_node() {
 
 run_py() {
   local name="$1"; shift
+  _skip_if_unselected "$name" && return 0
   echo "============================================================"
   echo ">>> [$name]"
   echo "============================================================"
@@ -48,6 +61,7 @@ run_py() {
 #   - 不存在 → 退回项目 venv / 系统 python，显式打印 [fallback]，绝不记成 FAIL
 run_bundled() {
   local name="$1"; shift
+  _skip_if_unselected "$name" && return 0
   local bundled="perfara/collector/resources/ios-tools/python/python/python.exe"
   echo "============================================================"
   echo ">>> [$name] (bundled python, fallback to venv)"
@@ -83,6 +97,16 @@ run_node "library"              e2e_metric_config/run_library_test.js
 run_node "collector_pages"      e2e_metric_config/run_collector_pages_test.js
 run_node "metric_order"         e2e_metric_config/run_metric_order_test.js
 run_node "foreground_app"       foreground_app_test.js
+# 边界测试里有一项要 `import backend.parsers`（传递依赖 sqlalchemy），裸系统 Python 装不上，
+# 会和 deep 的 parser_table / p3_hardening 一样走项目 venv；venv 缺失时 env.sh 已回退 $PY。
+# 只给这一条用例注入 PERFARA_PYTHON，其余 node 用例仍用默认解释器。
+PERFARA_PYTHON="$PY_VENV" run_node "module_boundaries" module_boundaries_test.js
+# M-1 四平台状态机 L0：纯 registry 单测 + 静态生命周期契约（通道名按 preload.js）
+run_node "platform_registry"    platform_registry_test.js
+run_node "platform_registry_stress" platform_registry_stress_test.js
+run_node "platform_lifecycle"   platform_lifecycle_contract_test.js
+# 主进程启动冒烟：假 electron 下真实 require main.js（防顶层初始化顺序/工厂接线崩溃）
+run_node "main_bootstrap"       main_bootstrap_test.js
 run_node "foreground_app_ui"    foreground_app_ui_test.js
 run_node "adb_server_cleanup"   adb_server_cleanup_test.js
 # 采集口径三件套（离线，纯函数 + 源码断言）：
@@ -103,6 +127,10 @@ run_node "accuracy_fixes"       accuracy_fixes_test.js
 run_node "clock_base"           clock_base_test.js
 # 核心纯模块（machine-uid / trial-session）的行为测试，2026-11-26 补齐
 run_node "core_modules"         core_modules_test.js
+# device-info-strip：四平台共用的设备信息格式化（此前 staticReach 唯一未触达模块）
+run_node "device_info_strip"    device_info_strip_test.js
+# 低谷截图纯色/黑屏帧过滤：合成位图 + 生产接线守卫（2026-12-15 真机批次暴露）
+run_node "trough_frame_validity" trough_frame_validity_test.js
 run_node "extract_fn"           extract_fn_test.js
 run_node "ipc_guard"            ipc_guard_test.js
 # S-01：导航限制（will-navigate / setWindowOpenHandler / will-attach-webview）
@@ -148,25 +176,31 @@ run_node "patch_spa_static"     patch_spa_static_test.js
 run_py "spa_dist_guard"         perfara/tests/spa_dist_patched_guard_test.py
 # P3 加固回归：分享 token 恒定时间比较 / 列表计数索引 / para1·para2 长度上限 /
 # 上传上限环境变量健壮回退。需要 sqlalchemy（导入 backend），同样用 venv。
-echo "============================================================"
-echo ">>> [p3_hardening] (venv python)"
-echo "============================================================"
-"$PY_VENV" perfara/tests/p3_hardening_test.py > "$RUNLOG" 2>&1
-_code=$?
-tail -20 "$RUNLOG"
-_emit "p3_hardening" "$_code"
+if _skip_if_unselected "p3_hardening"; then :; else
+  echo "============================================================"
+  echo ">>> [p3_hardening] (venv python)"
+  echo "============================================================"
+  "$PY_VENV" perfara/tests/p3_hardening_test.py > "$RUNLOG" 2>&1
+  _code=$?
+  tail -20 "$RUNLOG"
+  _emit "p3_hardening" "$_code"
+fi
 
 # Q-4：parsers 纯函数表驱动（category 来源/冲突 + 非有限数递归清洗）
 # 需要 sqlalchemy，必须用装了依赖的 venv（$PY 是裸系统 Python）。
-echo "============================================================"
-echo ">>> [parser_table] (venv python)"
-echo "============================================================"
-"$PY_VENV" perfara/tests/parser_table_test.py > "$RUNLOG" 2>&1
-_code=$?
-tail -20 "$RUNLOG"
-_emit "parser_table" "$_code"
+if _skip_if_unselected "parser_table"; then :; else
+  echo "============================================================"
+  echo ">>> [parser_table] (venv python)"
+  echo "============================================================"
+  "$PY_VENV" perfara/tests/parser_table_test.py > "$RUNLOG" 2>&1
+  _code=$?
+  tail -20 "$RUNLOG"
+  _emit "parser_table" "$_code"
+fi
 
 rm -f "$RUNLOG"
+# 过滤模式点名了不存在的用例：直接失败，避免"跑了但什么都没验证"被当成通过。
+for _u in $(_unknown_selected); do FAILED+=("unknown-case:$_u"); done
 if [ ${#FAILED[@]} -gt 0 ]; then
   echo "ALL_OFFLINE_DONE  但有失败: ${FAILED[*]}"
   exit 1

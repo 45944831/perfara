@@ -1,0 +1,150 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 871435107 Realtime: 932336019
+
+** MEMINFO in pid 10880 [com.example.app] **
+                   Pss  Private  Private  SwapPss      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap     3439     2568      708    16176     3648    29696    24992     4703
+  Dalvik Heap    11351     4672     6600      290    11432     7345     5509     1836
+ Dalvik Other     2660     1644      872      488     2816                           
+        Stack      734      700       32      676      736                           
+       Ashmem      776      336        0        0     1612                           
+    Other dev       62        4       56        0      708                           
+     .so mmap    15563      520     4456      336    33492                           
+    .jar mmap     1235        0      112        0    28204                           
+    .apk mmap    28175     3244    10644        0    57988                           
+    .ttf mmap      467        0      332        0     1280                           
+    .dex mmap    13211       20    10900        0    16100                           
+    .oat mmap     4509        0      428        0    13520                           
+    .art mmap     9024      640     6288     1108    11780                           
+   Other mmap     2876       32     2708        1     3788                           
+    GL mtrack     2804     2804        0        0     2804                           
+      Unknown     7651     5224     2416    31363     7684                           
+        TOTAL   154975    22408    46552    50438   197592    37041    30501     6539
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    11600                          23212
+         Native Heap:     2568                           3648
+                Code:    30656                         150848
+               Stack:      700                            736
+            Graphics:     2804                           2804
+       Private Other:    20632
+              System:    86015
+             Unknown:                                   16344
+ 
+           TOTAL PSS:   154975            TOTAL RSS:   197592       TOTAL SWAP PSS:    50438
+ 
+ Objects
+               Views:      213         ViewRootImpl:        1
+         AppContexts:       13           Activities:        1
+              Assets:       39        AssetManagers:        0
+       Local Binders:       70        Proxy Binders:       83
+       Parcel memory:       25         Parcel count:       99
+    Death Recipients:        8      OpenSSL Sockets:        0
+            WebViews:        0
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 
+
+
+
+---MEMINFO---
+MemTotal:        7668672 kB
+MemFree:          391124 kB
+MemAvailable:    3279620 kB
+Buffers:            8904 kB
+Cached:          2875860 kB
+SwapCached:        73004 kB
+Active:          2581524 kB
+Inactive:        2215536 kB
+Active(anon):     978468 kB
+Inactive(anon):  1119552 kB
+Active(file):    1603056 kB
+Inactive(file):  1095984 kB
+Unevictable:      146920 kB
+Mlocked:          146920 kB
+SwapTotal:       5767164 kB
+SwapFree:        4033820 kB
+Dirty:               512 kB
+Writeback:             0 kB
+AnonPages:       2049472 kB
+Mapped:          1235360 kB
+Shmem:             40120 kB
+KReclaimable:     512800 kB
+Slab:             507680 kB
+SReclaimable:     153388 kB
+SUnreclaim:       354292 kB
+KernelStack:      114256 kB
+PageTables:       159956 kB
+NFS_Unstable:          0 kB
+Bounce:                0 kB
+WritebackTmp:          0 kB
+CommitLimit:     9601500 kB
+Committed_AS:   182655104 kB
+VmallocTotal:   263061440 kB
+VmallocUsed:      270832 kB
+VmallocChunk:          0 kB
+Percpu:            11424 kB
+CmaTotal:         671744 kB
+CmaFree:            2212 kB
+IonTotalCache:     359412 kB
+IonTotalUsed:     425160 kB
+---STATUS---
+Name:	.android.chrome
+Umask:	0077
+State:	S (sleeping)
+Tgid:	10880
+Ngid:	0
+Pid:	10880
+PPid:	864
+TracerPid:	0
+Uid:	10000	10000	10000	10000
+Gid:	10000	10000	10000	10000
+FDSize:	512
+Groups:	3002 3003 9997 20421 50421 
+NStgid:	10880
+NSpid:	10880
+NSpgid:	864
+NSsid:	0
+VmPeak:	 2098688 kB
+VmSize:	 2092456 kB
+VmLck:	       0 kB
+VmPin:	       0 kB
+VmHWM:	  291784 kB
+VmRSS:	  193184 kB
+RssAnon:	   38828 kB
+RssFile:	  151912 kB
+RssShmem:	    2444 kB
+VmData:	 1166304 kB
+VmStk:	    8192 kB
+VmExe:	      12 kB
+VmLib:	  238416 kB
+VmPTE:	    1664 kB
+VmSwap:	   66788 kB
+CoreDumping:	0
+Threads:	77
+SigQ:	0/27198
+SigPnd:	0000000000000000
+ShdPnd:	0000000000000000
+SigBlk:	0000000080001204
+SigIgn:	0000000000000001
+SigCgt:	0000126e400084f8
+CapInh:	0000000000000000
+CapPrm:	0000000000000000
+CapEff:	0000000000000000
+CapBnd:	0000000000000000
+CapAmb:	0000000000000000
+NoNewPrivs:	0
+Seccomp:	2
+Speculation_Store_Bypass:	thread vulnerable
+Cpus_allowed:	0f
+Cpus_allowed_list:	0-3
+Mems_allowed:	1
+Mems_allowed_list:	0
+voluntary_ctxt_switches:	12009
+nonvoluntary_ctxt_switches:	1087

@@ -1,0 +1,555 @@
+dynamicallyConfigViewer, args.length:0
+DISPLAY MANAGER (dumpsys display)
+  mOnlyCode=false
+  mSafeMode=false
+  mPendingTraversal=false
+  mViewports=[DisplayViewport{type=INTERNAL, valid=true, isActive=true, displayId=0, uniqueId='local:0', physicalPort=0, orientation=0, logicalFrame=Rect(0, 0 - 1080, 2400), physicalFrame=Rect(0, 0 - 1080, 2400), deviceWidth=1080, deviceHeight=2400}]
+  mDefaultDisplayDefaultColorMode=0
+  mWifiDisplayScanRequestCount=0
+  mStableDisplaySize=Point(1080, 2400)
+  mMinimumBrightnessCurve=[(0.0, 0.0), (2000.0, 50.0), (4000.0, 90.0)]
+
+
+Display States: size=1
+  Display Id=0
+  Display State=ON
+  Display Brightness=418.0
+  Display SdrBrightness=418.0
+
+Display Adapters: size=4
+  LocalDisplayAdapter
+  VirtualDisplayAdapter
+  OverlayDisplayAdapter
+    mCurrentOverlaySetting=
+    mOverlays: size=0
+  WifiDisplayAdapter
+    mCurrentStatus=WifiDisplayStatus{featureState=2, scanState=0, activeDisplayState=0, activeDisplay=null, displays=[], sessionInfo=WifiDisplaySessionInfo:
+        Client/Owner: Client
+        GroupId: 
+        Passphrase: 
+        SessionId: 0
+        IP Address: }
+    mFeatureState=2
+    mScanState=0
+    mActiveDisplayState=0
+    mActiveDisplay=null
+    mDisplays=[]
+    mAvailableDisplays=[]
+    mRememberedDisplays=[]
+    mPendingStatusChangeBroadcast=false
+    mSupportsProtectedBuffers=false
+    mDisplayController:
+      mWifiDisplayOnSetting=false
+      mWifiP2pEnabled=true
+      mWfdEnabled=false
+      mWfdEnabling=false
+      mNetworkInfo=null
+      mScanRequested=false
+      mDiscoverPeersInProgress=false
+      mDesiredDevice=null
+      mConnectingDisplay=null
+      mDisconnectingDisplay=null
+      mCancelingDisplay=null
+      mConnectedDevice=null
+      mConnectionRetriesLeft=0
+      mRemoteDisplay=null
+      mRemoteDisplayInterface=null
+      mRemoteDisplayConnected=false
+      mAdvertisedDisplay=null
+      mAdvertisedDisplaySurface=null
+      mAdvertisedDisplayWidth=0
+      mAdvertisedDisplayHeight=0
+      mAdvertisedDisplayFlags=0
+      mAvailableWifiDisplayPeers: size=0
+
+Display Devices: size=1
+  DisplayDeviceInfo{"内置屏幕": uniqueId="local:0", 1080 x 2400, modeId 2, defaultModeId 1, supportedModes [{id=1, width=1080, height=2400, fps=60.0, alternativeRefreshRates=[120.00001]}, {id=2, width=1080, height=2400, fps=120.00001, alternativeRefreshRates=[60.0]}], colorMode 0, supportedColorModes [0], hdrCapabilities HdrCapabilities{mSupportedHdrTypes=[2, 3, 4], mMaxLuminance=500.0, mMaxAverageLuminance=500.0, mMinLuminance=0.0}, allmSupported false, gameContentTypeSupported false, density 480, 409.432 x 409.127 dpi, appVsyncOff 1099999, presDeadline 13300000, cutout DisplayCutout{insets=Rect(0, 107 - 0, 0) waterfall=Insets{left=0, top=0, right=0, bottom=0} boundingRect={Bounds=[Rect(0, 0 - 0, 0), Rect(0, 0 - 150, 107), Rect(0, 0 - 0, 0), Rect(0, 0 - 0, 0)]} cutoutPathParserInfo={CutoutPathParserInfo{displayWidth=1080 displayHeight=2400 physicalDisplayWidth=1080 physicalDisplayHeight=2400 density={3.0} cutoutSpec={M -540,0 L -540,107 L -390,107 L -390,0 Z} rotation={0} scale={1.0} physicalPixelDisplaySizeRatio={1.0}}}}, touch INTERNAL, rotation 0, type INTERNAL, address {port=0}, deviceProductInfo null, state ON, frameRateOverride , brightnessMinimum 0.0, brightnessMaximum 1.0, brightnessDefault 703.65576, FLAG_ALLOWED_TO_BE_DEFAULT_DISPLAY, FLAG_ROTATES_WITH_CONTENT, FLAG_SECURE, FLAG_SUPPORTS_PROTECTED_BUFFERS, installOrientation 0}
+    mAdapter=LocalDisplayAdapter
+    mUniqueId=local:0
+    mDisplayToken=android.os.BinderProxy@4be3b12
+    mCurrentLayerStack=0
+    mCurrentFlags=1
+    mCurrentOrientation=0
+    mCurrentLayerStackRect=Rect(0, 0 - 1080, 2400)
+    mCurrentDisplayRect=Rect(0, 0 - 1080, 2400)
+    mCurrentSurface=null
+    mPhysicalDisplayId=0
+    mDisplayModeSpecs={baseModeId=1 allowGroupSwitching=false primaryRefreshRateRange=[0 120] appRequestRefreshRateRange=[0 120] vrrPolicy=POLICY_DEFAULT}
+    mDisplayModeSpecsInvalid=false
+    mActiveModeId=2
+    mActiveColorMode=0
+    mDefaultModeId=1
+    mUserPreferredModeId=-1
+    mState=ON
+    mBrightnessState=418.0
+    mBacklightAdapter=BacklightAdapter [useSurfaceControl=true (force_anyway? true), backlight=com.example.app$LightImpl@b3637b2]
+    mAllmSupported=false
+    mAllmRequested=false
+    mGameContentTypeSupported=false
+    mGameContentTypeRequested=false
+    mStaticDisplayInfo=StaticDisplayInfo{isInternal=true, density=3.0, secure=true, deviceProductInfo=null, installOrientation=0}
+    mSfDisplayModes=
+      DisplayMode{id=0, width=1080, height=2400, xDpi=409.432, yDpi=409.127, refreshRate=60.0, appVsyncOffsetNanos=1133334, presentationDeadlineNanos=16600000, group=0}
+      DisplayMode{id=1, width=1080, height=2400, xDpi=409.432, yDpi=409.127, refreshRate=120.00001, appVsyncOffsetNanos=1099999, presentationDeadlineNanos=13300000, group=0}
+    mActiveSfDisplayMode=DisplayMode{id=1, width=1080, height=2400, xDpi=409.432, yDpi=409.127, refreshRate=120.00001, appVsyncOffsetNanos=1099999, presentationDeadlineNanos=13300000, group=0}
+    mSupportedModes=
+      DisplayModeRecord{mMode={id=1, width=1080, height=2400, fps=60.0, alternativeRefreshRates=[120.00001]}}
+      DisplayModeRecord{mMode={id=2, width=1080, height=2400, fps=120.00001, alternativeRefreshRates=[60.0]}}
+    mSupportedColorModes=[0]
+    mDisplayDeviceConfig=DisplayDeviceConfig{mLoadedFrom=<config.xml>, mBacklight=null, mNits=null, mRawBacklight=null, mRawNits=null, mInterpolationType=0, mBrightness=null, mBrightnessToBacklightSpline=MonotoneCubicSpline{[(0.0, 0.0: 1.0), (1.0, 1.0: 1.0)]}, mBacklightToBrightnessSpline=MonotoneCubicSpline{[(0.0, 0.0: 1.0), (1.0, 1.0: 1.0)]}, mNitsToBacklightSpline=null, mBacklightMinimum=0.016, mBacklightMaximum=1.0, mBrightnessDefault=0.75, mQuirks=null, isHbmEnabled=false, mHbmData=null, mSdrToHdrRatioSpline=null, mBrightnessThrottlingData=null, mBrightnessRampFastDecrease=0.70472443, mBrightnessRampFastIncrease=0.70472443, mBrightnessRampSlowDecrease=0.23228346, mBrightnessRampSlowIncrease=0.23228346, mBrightnessRampDecreaseMaxMillis=0, mBrightnessRampIncreaseMaxMillis=0, mAmbientHorizonLong=10000, mAmbientHorizonShort=2000, mScreenDarkeningMinThreshold=0.0, mScreenBrighteningMinThreshold=0.0, mAmbientLuxDarkeningMinThreshold=0.0, mAmbientLuxBrighteningMinThreshold=0.0, mAmbientLightSensor=Sensor{type: , name: , refreshRateRange: [0.0, Infinity]} , mProximitySensor=Sensor{type: , name: , refreshRateRange: [0.0, Infinity]} , mRefreshRateLimitations= [], mDensityMapping= null}
+
+LogicalDisplayMapper:
+  mSingleDisplayDemoMode=false
+  mCurrentLayout=[{addr: {port=0}, dispId: 0(ON)}]
+  mDeviceStatesOnWhichToWakeUp={}
+  mDeviceStatesOnWhichToSleep={}
+  mInteractive=true
+  mDeviceState=0
+  mPendingDeviceState=-1
+  
+  Logical Displays: size=1
+  Display 0:
+    mDisplayId=0
+    mPhase=1
+    mLayerStack=0
+    mHasContent=true
+    mDesiredDisplayModeSpecs={baseModeId=1 allowGroupSwitching=false primaryRefreshRateRange=[0 120] appRequestRefreshRateRange=[0 120] vrrPolicy=POLICY_DEFAULT}
+    mRequestedColorMode=0
+    mDisplayOffset=(0, 0)
+    mDisplayScalingDisabled=false
+    mPrimaryDisplayDevice=内置屏幕
+    mBaseDisplayInfo=DisplayInfo{"内置屏幕", displayId 0", displayGroupId 0, FLAG_SECURE, FLAG_SUPPORTS_PROTECTED_BUFFERS, FLAG_TRUSTED, real 1080 x 2400, largest app 1080 x 2400, smallest app 1080 x 2400, appVsyncOff 1099999, presDeadline 13300000, mode 2, defaultMode 1, modes [{id=1, width=1080, height=2400, fps=60.0, alternativeRefreshRates=[120.00001]}, {id=2, width=1080, height=2400, fps=120.00001, alternativeRefreshRates=[60.0]}], hdrCapabilities HdrCapabilities{mSupportedHdrTypes=[2, 3, 4], mMaxLuminance=500.0, mMaxAverageLuminance=500.0, mMinLuminance=0.0}, userDisabledHdrTypes [], minimalPostProcessingSupported false, rotation 0, state ON, type INTERNAL, uniqueId "local:0", app 1080 x 2400, density 480 (409.432 x 409.127) dpi, layerStack 0, colorMode 0, supportedColorModes [0], address {port=0}, deviceProductInfo null, removeMode 0, refreshRateOverride 0.0, brightnessMinimum 0.0, brightnessMaximum 1.0, brightnessDefault 703.65576, installOrientation ROTATION_0}
+    mOverrideDisplayInfo=DisplayInfo{"内置屏幕", displayId 0", displayGroupId 0, FLAG_SECURE, FLAG_SUPPORTS_PROTECTED_BUFFERS, FLAG_TRUSTED, real 1080 x 2400, largest app 2293 x 2245, smallest app 1080 x 925, appVsyncOff 1099999, presDeadline 13300000, mode 2, defaultMode 1, modes [{id=1, width=1080, height=2400, fps=60.0, alternativeRefreshRates=[120.00001]}, {id=2, width=1080, height=2400, fps=120.00001, alternativeRefreshRates=[60.0]}], hdrCapabilities HdrCapabilities{mSupportedHdrTypes=[2, 3, 4], mMaxLuminance=500.0, mMaxAverageLuminance=500.0, mMinLuminance=0.0}, userDisabledHdrTypes [], minimalPostProcessingSupported false, rotation 0, state OFF, type INTERNAL, uniqueId "local:0", app 1080 x 2245, density 480 (409.432 x 409.127) dpi, layerStack 0, colorMode 0, supportedColorModes [0], address {port=0}, deviceProductInfo null, removeMode 0, refreshRateOverride 0.0, brightnessMinimum 0.0, brightnessMaximum 1.0, brightnessDefault 703.65576, installOrientation ROTATION_0}
+    mRequestedMinimalPostProcessing=false
+    mFrameRateOverrides=[]
+    mPendingFrameRateOverrideUids={}
+  
+  DeviceStateToLayoutMap:
+    Registered Layouts:
+    state(-1): [{addr: {port=0}, dispId: 0(ON)}]
+
+Callbacks: size=32
+  0: mPid=1710, mWifiDisplayScanRequested=false
+  1: mPid=2402, mWifiDisplayScanRequested=false
+  2: mPid=2525, mWifiDisplayScanRequested=false
+  3: mPid=2593, mWifiDisplayScanRequested=false
+  4: mPid=3008, mWifiDisplayScanRequested=false
+  5: mPid=3232, mWifiDisplayScanRequested=false
+  6: mPid=3248, mWifiDisplayScanRequested=false
+  7: mPid=3988, mWifiDisplayScanRequested=false
+  8: mPid=4349, mWifiDisplayScanRequested=false
+  9: mPid=4487, mWifiDisplayScanRequested=false
+  10: mPid=5642, mWifiDisplayScanRequested=false
+  11: mPid=6100, mWifiDisplayScanRequested=false
+  12: mPid=6508, mWifiDisplayScanRequested=false
+  13: mPid=6523, mWifiDisplayScanRequested=false
+  14: mPid=10423, mWifiDisplayScanRequested=false
+  15: mPid=10526, mWifiDisplayScanRequested=false
+  16: mPid=10880, mWifiDisplayScanRequested=false
+  17: mPid=11538, mWifiDisplayScanRequested=false
+  18: mPid=11585, mWifiDisplayScanRequested=false
+  19: mPid=11931, mWifiDisplayScanRequested=false
+  20: mPid=14007, mWifiDisplayScanRequested=false
+  21: mPid=14672, mWifiDisplayScanRequested=false
+  22: mPid=14708, mWifiDisplayScanRequested=false
+  23: mPid=20158, mWifiDisplayScanRequested=false
+  24: mPid=25918, mWifiDisplayScanRequested=false
+  25: mPid=26732, mWifiDisplayScanRequested=false
+  26: mPid=27506, mWifiDisplayScanRequested=false
+  27: mPid=28440, mWifiDisplayScanRequested=false
+  28: mPid=29372, mWifiDisplayScanRequested=false
+  29: mPid=29440, mWifiDisplayScanRequested=false
+  30: mPid=31210, mWifiDisplayScanRequested=false
+  31: mPid=31533, mWifiDisplayScanRequested=false
+
+Display Power Controllers: size=1
+
+Display Power Controller:
+  mDisplayId=0
+  mLightSensor={Sensor name="OPLUS Fusion Light Sensor", vendor="OPLUS", version=1, type=5, maxRange=65535.0, resolution=1.0, power=0.003, minDelay=0}
+
+Display Power Controller Locked State:
+  mDisplayReadyLocked=true
+  mPendingRequestLocked=policy=BRIGHT, useProximitySensor=false, screenBrightnessOverride=-1.0, useAutoBrightness=true, screenAutoBrightnessAdjustmentOverride=NaN, screenLowPowerBrightnessFactor=1.0, blockScreenOn=false, lowPowerMode=false, boostScreenBrightness=false, dozeScreenBrightness=NaN, dozeScreenState=UNKNOWN
+  mPendingRequestChangedLocked=false
+  mPendingWaitForNegativeProximityLocked=false
+  mPendingUpdatePowerStateLocked=false
+
+Display Power Controller Configuration:
+  mScreenBrightnessRangeDefault=703.0
+  mScreenBrightnessDozeConfig=0.0
+  mScreenBrightnessDimConfig=4.0
+  mScreenBrightnessForVrRangeMinimum=0.307087
+  mScreenBrightnessForVrRangeMaximum=1.0
+  mScreenBrightnessForVrDefault=0.33464
+  mScreenBrightnessRangeMinimum=4
+  mScreenBrightnessRangeMaximum=4095
+  mScreenBrightnessNormalMaximum=2047
+  mCurrentScreenBrightnessSetting=418.0
+  mUseSoftwareAutoBrightnessConfig=true
+  mAllowAutoBrightnessWhileDozingConfig=false
+  mSkipScreenOnBrightnessRamp=false
+  mColorFadeFadesConfig=false
+  mColorFadeEnabled=true
+  mCachedBrightnessInfo.brightness=4.0
+  mCachedBrightnessInfo.adjustedBrightness=4.0
+  mCachedBrightnessInfo.brightnessMin=0.0
+  mCachedBrightnessInfo.brightnessMax=1.0
+  mCachedBrightnessInfo.hbmMode=0
+  mCachedBrightnessInfo.hbmTransitionPoint=Infinity
+  mCachedBrightnessInfo.brightnessMaxReason =0
+  mDisplayBlanksAfterDozeConfig=false
+  mBrightnessBucketsInDozeConfig=true
+
+Display Power Controller Thread State:
+  mPowerRequest=policy=BRIGHT, useProximitySensor=false, screenBrightnessOverride=-1.0, useAutoBrightness=true, screenAutoBrightnessAdjustmentOverride=NaN, screenLowPowerBrightnessFactor=1.0, blockScreenOn=false, lowPowerMode=false, boostScreenBrightness=false, dozeScreenBrightness=NaN, dozeScreenState=UNKNOWN
+  mUnfinishedBusiness=false
+  mWaitingForNegativeProximity=false
+  mProximitySensor={Sensor name="stk32600 PROXIMITY", vendor="SensorTek", version=1, type=8, maxRange=5.0, resolution=1.0, power=0.001, minDelay=0}
+  mProximitySensorEnabled=false
+  mProximityThreshold=5.0
+  mProximity=Unknown
+  mPendingProximity=Unknown
+  mPendingProximityDebounceTime=-1 (871435968 ms ago)
+  mScreenOffBecauseOfProximity=false
+  mLastUserSetScreenBrightness=418.0
+  mPendingScreenBrightnessSetting=NaN
+  mTemporaryScreenBrightness=NaN
+  mAutoBrightnessAdjustment=1325.0
+  mBrightnessReason=automatic
+  mTemporaryAutoBrightnessAdjustment=NaN
+  mPendingAutoBrightnessAdjustment=NaN
+  mScreenBrightnessForVrFloat=0.33464
+  mAppliedAutoBrightness=true
+  mAppliedDimming=false
+  mAppliedLowPower=false
+  mAppliedThrottling=false
+  mAppliedScreenBrightnessOverride=false
+  mAppliedTemporaryBrightness=false
+  mAppliedTemporaryAutoBrightnessAdjustment=false
+  mAppliedBrightnessBoost=false
+  mDozing=false
+  mSkipRampState=RAMP_STATE_SKIP_NONE
+  mScreenOnBlockStartRealTime=932331650
+  mScreenOffBlockStartRealTime=932218430
+  mPendingScreenOnUnblocker=null
+  mPendingScreenOffUnblocker=null
+  mPendingScreenOff=false
+  mReportedToPolicy=REPORTED_TO_POLICY_SCREEN_ON
+  mIsRbcActive=false
+  mOnStateChangePending=false
+  mOnProximityPositiveMessages=0
+  mOnProximityNegativeMessages=0
+  mScreenBrightnessRampAnimator.isAnimating()=false
+  mColorFadeOnAnimator.isStarted()=false
+  mColorFadeOffAnimator.isStarted()=false
+
+Display Power State:
+  mDisplayId=0
+  mStopped=false
+  mScreenState=ON
+  mScreenBrightness=418.0
+  mSdrScreenBrightness=418.0
+  mScreenReady=true
+  mScreenUpdatePending=false
+  mColorFadePrepared=false
+  mColorFadeLevel=1.0
+  mColorFadeReady=true
+  mColorFadeDrawPending=false
+
+Photonic Modulator State:
+  mDisplayId=0
+  mPendingState=ON
+  mPendingBacklight=418.0
+  mPendingSdrBacklight=418.0
+  mActualState=ON
+  mActualBacklight=418.0
+  mActualSdrBacklight=418.0
+  mStateChangeInProgress=false
+  mBacklightChangeInProgress=false
+
+Color Fade State:
+  mPrepared=false
+  mMode=1
+  mDisplayLayerStack=0
+  mDisplayWidth=1080
+  mDisplayHeight=2400
+  mSurfaceVisible=false
+  mSurfaceAlpha=0.0
+
+Automatic Brightness Controller Configuration:
+  mDozeScaleFactor=1.0
+  mNormalLightSensorRate=250
+  mDarkeningLightDebounceConfig=8000
+
+Automatic Brightness Controller State:
+  mLightSensor={Sensor name="OPLUS Fusion Light Sensor", vendor="OPLUS", version=1, type=5, maxRange=65535.0, resolution=1.0, power=0.003, minDelay=0}
+  mLightSensorEnabled=true
+  mLastObservedLux=100.052505
+  mDisplayPolicy=OFF
+  mDualLightSensorSupport=false
+  mRemapDisable=false
+  bitsConfig=2
+  mScreenAutoBrightness=418
+
+OplusSmartBrightnessController:
+   remap_disable=false
+   rateType=0
+   DefaultSpline: MonotoneCubicSpline{[(0.0, 3.76: 2.971), (1.0, 6.731: 2.9559999), (2.0, 9.672: 2.804), (3.0, 12.339: 2.9875), (8.0, 28.879: 2.5913749), (16.0, 43.877: 1.7190499), (36.0, 75.144: 0.12805125), (60.0, 76.171: 0.009112019), (100.0, 79.031: 0.066575006), (260.0, 88.895: 0.06859821), (540.0, 110.048: 0.08650257), (1000.0, 154.879: 0.096720845), (2000.0, 250.862: 0.07507683), (3500.0, 332.118: 0.03724867), (5900.0, 380.902: 0.019071054), (7000.0, 400.499: 0.01781544)]}
+   HbmMode: OplusFeatureGlobalHBM: {HbmConfig[EnterLux=8000.0,ExitLux=8000.0,GapLux=10000.0,GapNit=0.0,BaseNit=400.499],HbmConfig[EnterLux=10000.0,ExitLux=10000.0,GapLux=10000.0,GapNit=0.0,BaseNit=465.31],HbmConfig[EnterLux=20000.0,ExitLux=20000.0,GapLux=10000.0,GapNit=0.0,BaseNit=503.641],HbmConfig[EnterLux=30000.0,ExitLux=30000.0,GapLux=10000.0,GapNit=0.0,BaseNit=545.876],HbmConfig[EnterLux=40000.0,ExitLux=40000.0,GapLux=10000.0,GapNit=0.0,BaseNit=545.876],HbmConfig[EnterLux=50000.0,ExitLux=50000.0,GapLux=10000.0,GapNit=0.0,BaseNit=561.367],}
+   DragSpline: null
+   defaultBrightness=703.65576
+   maxPanelBrightness=4095.0
+   maxDisplayBrightness=2047.0
+   minDisplayBrightness=4.0
+   totalDisplayBrightness=4095.0
+   targetPoint=(95.756, 78.71914, 418.84616)
+   dragPoint=null
+   maxPoint=(7000.0, 400.499, 2047.0)
+   boostMode=0
+
+BrightnessConfig size:1
+    BrightnessConfig:
+        displayId=-1
+        luxId=-1
+        hbmLuxId=0
+BrightnessModel size:1
+    BrightnessModel:
+        displayId=0
+        rateFast=1600
+        rateSlow=320
+        rateScreenOn=960
+
+OplusMappingStrategy
+  mSpline=MonotoneCubicSpline{[(0.0, -1.0: 0.10748031), (10.0, 0.07480315: 0.023404952), (20.0, 0.15354331: 0.0031952155), (30.0, 0.23228346: 0.007874016), (40.0, 0.31102362: 0.007874016), (50.0, 0.38976377: 0.007874015), (60.0, 0.46850392: 0.007874015), (70.0, 0.5472441: 0.007874016), (80.0, 0.62598425: 0.007874018), (90.0, 0.70472443: 0.007874018)]}
+  mMaxGamma=1.0
+  mAutoBrightnessAdjustment=0.0
+  mUserLux=-1.0
+  mUserBrightness=-1.0
+Automatic Brightness Adjustments Last 100 Events: 
+  2026-12-15 05:37:01 - BrightnessEvent: disp=0, brt=4.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj dim ]
+  2026-12-15 05:37:01 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 05:37:08 - BrightnessEvent: disp=0, brt=420.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 05:37:09 - BrightnessEvent: disp=0, brt=-1.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=screen_off
+  2026-12-15 06:18:35 - BrightnessEvent: disp=0, brt=420.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:18:35 - BrightnessEvent: disp=0, brt=420.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:18:35 - BrightnessEvent: disp=0, brt=420.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:18:35 - BrightnessEvent: disp=0, brt=416.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:18:35 - BrightnessEvent: disp=0, brt=416.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:18:35 - BrightnessEvent: disp=0, brt=416.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:18:35 - BrightnessEvent: disp=0, brt=416.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj ]
+  2026-12-15 06:18:37 - BrightnessEvent: disp=0, brt=416.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:18:40 - BrightnessEvent: disp=0, brt=416.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:35 - BrightnessEvent: disp=0, brt=4.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj dim ]
+  2026-12-15 06:19:42 - BrightnessEvent: disp=0, brt=416.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:19:42 - BrightnessEvent: disp=0, brt=-1.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=screen_off
+  2026-12-15 06:39:31 - BrightnessEvent: disp=0, brt=416.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:39:31 - BrightnessEvent: disp=0, brt=416.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:39:31 - BrightnessEvent: disp=0, brt=416.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:39:31 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:39:31 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:39:31 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:39:31 - BrightnessEvent: disp=0, brt=418.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj ]
+  2026-12-15 06:39:39 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:39:39 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:39:48 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:39:48 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:39:57 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:39:57 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:40:06 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:40:06 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:40:15 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:40:15 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:40:23 - BrightnessEvent: disp=0, brt=4.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:23 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:23 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:23 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:23 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:23 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:24 - BrightnessEvent: disp=0, brt=4.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj dim ]
+  2026-12-15 06:40:30 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:40:31 - BrightnessEvent: disp=0, brt=-1.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=screen_off
+  2026-12-15 06:42:24 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:42:24 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:42:24 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:42:24 - BrightnessEvent: disp=0, brt=418.0, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=, reason=automatic [ auto_adj ]
+  2026-12-15 06:42:24 - BrightnessEvent: disp=0, brt=418.0(user_set), rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, thrmMax=1.0, flags=user_set , reason=automatic [ auto_adj ]
+HighBrightnessModeController:
+  mBrightness=0.0
+  mUnthrottledBrightness=0.0
+  mThrottlingReason=none
+  mCurrentMin=0.0
+  mCurrentMax=1.0
+  mHbmMode=off
+  mHbmStatsState=HBM_OFF
+  mHbmData=null
+  mAmbientLux=0.0 (old/invalid)
+  mIsInAllowedAmbientRange=false
+  mIsAutoBrightnessEnabled=false
+  mIsAutoBrightnessOffByState=false
+  mIsHdrLayerPresent=false
+  mBrightnessMin=0.0
+  mBrightnessMax=1.0
+  remainingTime=0
+  mIsTimeAvailable= false
+  mRunningStartTimeMillis=-1 (871435971 ms ago)
+  mIsThermalStatusWithinLimit=true
+  mIsBlockedByLowPowerMode=false
+  width*height=1080*2400
+  mEvents=
+  SkinThermalStatusObserver:
+    mStarted: false
+    ThermalService not available
+BrightnessThrottler:
+  mThrottlingData=null
+  mThrottlingStatus=-1
+  mBrightnessCap=1.0
+  mBrightnessMaxReason=none
+  SkinThermalStatusObserver:
+    mStarted: false
+    ThermalService not available
+
+
+OplusDisplayPowerControllerExtImpl:
+  mPendingScreenOnUnblockerFromBiometrics=null
+  mScreenOnBlockedByFace=false
+  mPendingDisplayReadyBlocker=false
+
+BrightnessTracker state:
+  mStarted=true
+  mLightSensor={Sensor name="OPLUS Fusion Light Sensor", vendor="OPLUS", version=1, type=5, maxRange=65535.0, resolution=1.0, power=0.003, minDelay=0}
+  mLastBatteryLevel=1.0
+  mLastBrightness=1.0
+  mLastSensorReadings.size=26
+  mLastSensorReadings time span 932218372157348->932336844658950
+  mEventsDirty=false
+  mEvents.size=0
+  mWriteBrightnessTrackerStateScheduled=false
+  mSensorRegistered=true
+  mColorSamplingEnabled=false
+  mNoFramesToSample=0
+  mFrameRate=0.0
+
+AmbientBrightnessStats:
+  0 2026-12-08 {0.0, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 3000.0, 10000.0} {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3798.8232, 2832.7576, 0.0, 0.0, 0.0, 0.0}
+  0 2026-12-09 {0.0, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 3000.0, 10000.0} {964.46857, 0.0, 0.0, 0.0, 2.401, 1.199, 4976.7915, 5177.282, 0.0, 0.0, 0.0, 0.0}
+  0 2026-12-10 {0.0, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 3000.0, 10000.0} {3.1979997, 0.0, 0.0, 0.0, 7.798001, 11.978998, 5972.3066, 1209.1917, 0.0, 0.0, 0.0, 0.0}
+  0 2026-12-11 {0.0, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 3000.0, 10000.0} {2132.0452, 0.0, 0.0, 0.0, 349.12766, 21.978994, 8719.1875, 2380.7117, 0.0, 0.0, 0.0, 0.0}
+  0 2026-12-12 {0.0, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 3000.0, 10000.0} {170.44933, 0.0, 0.0, 0.0, 5.8, 108.72258, 8257.7705, 805.75964, 0.0, 0.0, 0.0, 0.0}
+  0 2026-12-14 {0.0, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 3000.0, 10000.0} {0.40100002, 0.0, 0.0, 0.0, 0.0, 3.4860003, 1877.2952, 10170.138, 0.0, 0.0, 0.0, 0.0}
+  0 2026-12-15 {0.0, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0, 3000.0, 10000.0} {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 782.7558, 1993.3899, 0.0, 0.0, 0.0, 0.0}
+
+PersistentDataStore
+  mLoaded=true
+  mDirty=false
+  RememberedWifiDisplays:
+  DisplayStates:
+  StableDeviceValues:
+      StableDisplayWidth=1080
+      StableDisplayHeight=2400
+  GlobalBrightnessConfigurations:
+
+Display Window Policy Controllers: size=0
+
+DisplayModeDirector
+  mSupportedModesByDisplay:
+    0 -> [{id=1, width=1080, height=2400, fps=60.0, alternativeRefreshRates=[120.00001]}, {id=2, width=1080, height=2400, fps=120.00001, alternativeRefreshRates=[60.0]}]
+  mDefaultModeByDisplay:
+    0 -> {id=1, width=1080, height=2400, fps=60.0, alternativeRefreshRates=[120.00001]}
+  mVotesByDisplay:
+    -1:
+      PRIORITY_USER_SETTING_PEAK_REFRESH_RATE -> Vote{width=-1, height=-1, minRefreshRate=0.0, maxRefreshRate=120.0, disableRefreshRateSwitching=false, baseModeRefreshRate=0.0}
+      PRIORITY_USER_SETTING_MIN_REFRESH_RATE -> Vote{width=-1, height=-1, minRefreshRate=0.0, maxRefreshRate=Infinity, disableRefreshRateSwitching=false, baseModeRefreshRate=0.0}
+  mModeSwitchingType: SWITCHING_TYPE_WITHIN_GROUPS
+  mAlwaysRespectAppRequest: false
+  SettingsObserver
+    mDefaultRefreshRate: 0.0
+    mDefaultPeakRefreshRate: 90.0
+  AppRequestObserver
+    mAppRequestedModeByDisplay:
+    mAppPreferredRefreshRateRangeByDisplay:
+  BrightnessObserver
+    mAmbientLux: -1.0
+    mBrightness: 255
+    mDefaultDisplayState: 2
+    mLowPowerModeEnabled: false
+    mRefreshRateChangeable: true
+    mShouldObserveDisplayLowChange: false
+    mShouldObserveAmbientLowChange: false
+    mRefreshRateInLowZone: 0
+    mShouldObserveDisplayHighChange: false
+    mShouldObserveAmbientHighChange: false
+    mRefreshRateInHighZone: 0
+    mLastSensorData: 0.0
+    mTimestamp: 1970-01-01 08:00:00.000
+  UdfpsObserver
+    mLocalHbmEnabled: 
+   HbmObserver
+     mHbmMode: {}
+     mHbmActive: {}
+     mRefreshRateInHbmSunlight: 0
+     mRefreshRateInHbmHdr: 0
+  SkinThermalStatusObserver:
+    mStatus: 0
+  SensorObserver
+    mIsProxActive=true
+    mDozeStateByDisplay:
+      0 -> false
+BrightnessSynchronizer
+  mLatestIntBrightness=255
+  mLatestFloatBrightness=4.0
+  mCurrentUpdate=null
+  mPendingUpdate=null

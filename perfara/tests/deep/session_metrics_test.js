@@ -257,8 +257,9 @@ async function main() {
       /framestats-channel-in-use/.test(MAIN_SRC)
       && /method === 'framestats' \|\| method === 'gfxinfo-delta'/.test(MAIN_SRC), true);
     check('main：开始采集前取退出原因基线', /getAppExitInfo\(deviceId, packageName\)/.test(MAIN_SRC), true);
+    // M-1 后会话变量走 registry 别名 aSess；口径不变（deviceId/packageName/baseline 三参）
     check('main：保存报告时按差集统计退出原因',
-      /getAppExitInfo\(\s*androidSession\.deviceId, androidSession\.packageName, androidSession\.exitBaseline\)/.test(MAIN_SRC), true);
+      /getAppExitInfo\(\s*(?:androidSession|aSess)\.deviceId, (?:androidSession|aSess)\.packageName, (?:androidSession|aSess)\.exitBaseline\)/.test(MAIN_SRC), true);
     check('main：payload 带 session 段', /session: \(sessionInfo\.launch \|\| sessionInfo\.exit\)/.test(MAIN_SRC), true);
 
     check('perf.html：帧归因按计数渲染', /r\.jankCounts\[k\]/.test(HTML), true);

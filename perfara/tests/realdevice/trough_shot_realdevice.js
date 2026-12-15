@@ -363,22 +363,31 @@ function frame(){
     await rp.waitForTimeout(150);
   }
 
-  // 截图不是纯色（真机画面必须有内容）
-  const variance = await rp.evaluate(async () => {
-    const img = document.querySelector('#trough-gallery .trough-gal-card img');
-    if (!img) return -1;
-    try { await img.decode(); } catch (_) { return -2; }
-    const c = document.createElement('canvas');
-    c.width = Math.min(200, img.naturalWidth);
-    c.height = Math.min(200, img.naturalHeight);
-    const ctx = c.getContext('2d');
-    ctx.drawImage(img, 0, 0, c.width, c.height);
-    const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    const set = new Set();
-    for (let i = 0; i < d.length; i += 4) set.add((d[i] >> 3) + ',' + (d[i + 1] >> 3) + ',' + (d[i + 2] >> 3));
-    return set.size;
+  // 截图不是纯色（真机画面必须有内容）。
+  // 2026-12-15：原来只取第一张 gallery img，第二张整帧纯黑仍能混过；
+  // 改成逐张统计量化颜色数，任何一张是纯色/黑屏都判失败。
+  const variances = await rp.evaluate(async () => {
+    const imgs = Array.from(document.querySelectorAll('#trough-gallery .trough-gal-card img'));
+    if (!imgs.length) return [-1];
+    const out = [];
+    for (const img of imgs) {
+      try { await img.decode(); } catch (_) { out.push(-2); continue; }
+      const c = document.createElement('canvas');
+      c.width = Math.min(200, img.naturalWidth);
+      c.height = Math.min(200, img.naturalHeight);
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      const set = new Set();
+      for (let i = 0; i < d.length; i += 4) {
+        set.add((d[i] >> 3) + ',' + (d[i + 1] >> 3) + ',' + (d[i + 2] >> 3));
+      }
+      out.push(set.size);
+    }
+    return out;
   });
-  check('截图内容非纯色（真实画面）', variance > 8, variance);
+  check('每张截图内容非纯色（真实画面）',
+    variances.length > 0 && variances.every(v => v > 8), variances);
 
   await rp.click('#trough-gallery .trough-gal-card').catch(() => {});
   await rp.waitForTimeout(200);

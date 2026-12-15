@@ -39,7 +39,14 @@ BUDGET = {
     "_client_src/app/renderer/renderer.js": 9,
     "_client_src/app/renderer/trough-shots.js": 1,
     "_client_src/app/renderer/weaknet-page.js": 13,
-    "_client_src/app/src/adb.js": 32,
+    # 2026-12-11 模块边界治理：纯算法/传输迁出后，原 32 处降至实测 25 处（只许减）。
+    "_client_src/app/src/adb.js": 25,
+    # 职责模块承继 adb.js 迁出的 best-effort 清理（spawn/socket 的 kill/destroy），
+    # 数量按迁移后实测登记，不隐藏在「预算里没有的文件」里。
+    "_client_src/app/src/adb-server.js": 2,
+    "_client_src/app/src/adb-transport.js": 5,
+    # 版本检查工厂：离线失败静默（离线是常态）等 best-effort 分支。
+    "_client_src/app/src/main-update.js": 4,
     "_client_src/app/src/app-labels.js": 2,
     "_client_src/app/src/collector.js": 4,
     # T-1 崩溃留痕：文件滚动的单点兜底（已合并为 1 处，其余失败都写日志）
@@ -126,7 +133,12 @@ def main():
             missing.append(rel)
     check("高频文件的空 catch 约定注释都在", not missing, "；".join(missing))
 
-    check("带说明的空 catch 至少 20 处", documented >= 20, documented)
+    # main-update 拆分（上轮）把 applyWindowTitle / broadcastAppUpdate 等带说明的
+    # 静默 catch 迁进 main-update.js；M-01（本轮）把关窗四平台 stop 的 3 处合并为
+    # platform-registry.disposeAll() 的 1 处 console.warn（静默→有日志）。
+    # 两次都是质量提升，带说明计数 20→17、静默吞错总数 194→191，故门槛随实数收紧；
+    # BUDGET/TOTAL_BUDGET 棘轮不动，仍禁止无说明裸吞新增。
+    check("带说明的空 catch 至少 17 处", documented >= 17, documented)
 
     passed = sum(1 for _, ok, _ in results if ok)
     failed = len(results) - passed

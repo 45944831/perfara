@@ -1,0 +1,78 @@
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 2026-12-15 13:42:17.235
+  package: com.example.app
+    Historical Process Exit for uid=0
+        ApplicationExitInfo #0:
+          timestamp=2026-12-03 14:48:31.192 pid=18938 realUid=90007 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=1 (EXIT_SELF) subreason=0 (UNKNOWN) status=0
+          importance=100 pss=0.00 rss=0.00 description=null state=empty trace=null
+    Historical Process Exit for uid=10000
+        ApplicationExitInfo #0:
+          timestamp=2026-12-15 11:48:06.297 pid=16447 realUid=90083 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:27 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #1:
+          timestamp=2026-12-15 11:45:40.382 pid=15320 realUid=90082 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:26 reason=1 (EXIT_SELF) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #2:
+          timestamp=2026-12-15 11:45:40.201 pid=15296 realUid=90081 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:25 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #3:
+          timestamp=2026-12-15 11:45:39.280 pid=15265 realUid=90080 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:24 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #4:
+          timestamp=2026-12-15 11:45:39.161 pid=15233 realUid=90079 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:23 reason=1 (EXIT_SELF) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #5:
+          timestamp=2026-12-15 11:45:38.628 pid=14996 realUid=90078 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:22 reason=1 (EXIT_SELF) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #6:
+          timestamp=2026-12-15 11:45:38.513 pid=14965 realUid=90077 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:21 reason=1 (EXIT_SELF) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #7:
+          timestamp=2026-12-15 11:45:35.622 pid=14935 realUid=90076 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:20 reason=1 (EXIT_SELF) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #8:
+          timestamp=2026-12-15 11:45:35.384 pid=14912 realUid=90075 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:19 reason=1 (EXIT_SELF) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #9:
+          timestamp=2026-12-15 11:45:17.908 pid=14843 realUid=90074 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:18 reason=1 (EXIT_SELF) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #10:
+          timestamp=2026-12-15 11:45:05.174 pid=14797 realUid=90073 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:17 reason=1 (EXIT_SELF) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #11:
+          timestamp=2026-12-15 11:44:47.803 pid=13158 realUid=90072 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:16 reason=1 (EXIT_SELF) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #12:
+          timestamp=2026-12-15 11:44:45.844 pid=13090 realUid=90071 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:15 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #13:
+          timestamp=2026-12-15 11:44:39.168 pid=12878 realUid=90070 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:14 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #14:
+          timestamp=2026-12-15 11:44:33.845 pid=12603 realUid=90069 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:13 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+        ApplicationExitInfo #15:
+          timestamp=2026-12-15 11:44:31.416 pid=12388 realUid=90068 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:12 reason=13 (OTHER KILLS BY SYSTEM) subreason=17 (ISOLATED NOT NEEDED) status=0
+          importance=300 pss=0.00 rss=0.00 description=isolated not needed|J:0 state=empty trace=null
+    Historical Process Exit for uid=90000
+        ApplicationExitInfo #0:
+          timestamp=2026-12-15 11:00:22.119 pid=17758 realUid=90000 packageUid=10000 definingUid=10000 user=0
+          process=com.example.app:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0 reason=1 (EXIT_SELF) subreason=0 (UNKNOWN) status=0
+          importance=100 pss=0.00 rss=0.00 description=null state=empty trace=null

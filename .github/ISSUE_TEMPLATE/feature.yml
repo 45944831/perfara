@@ -1,0 +1,26 @@
+name: Feature
+description: 提议一个功能或协作改进
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: 影响范围
+      options:
+        - label: 可能改变采集口径或 schema
+        - label: 需要重建发布产物
+        - label: 涉及真实设备数据
+

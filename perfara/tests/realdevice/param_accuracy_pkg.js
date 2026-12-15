@@ -575,23 +575,28 @@ requestAnimationFrame(frame);
       check('帧率达成度 = 平均FPS ÷ 目标 × 100（±容差，显示值取整）',
         Number.isFinite(shownReach) && Math.abs(shownReach - expectReach) <= reachTol,
         { shownReach, expect: +expectReach.toFixed(1), tol: +reachTol.toFixed(2) });
+      // 均帧与低帧占比都按「剔除开头加载段后」的序列复算：报告页 KPI 走
+      // fpsStatPts(pts)，加载段 fps 被置 null 后由 fpsSeriesOf 过滤，与全段口径不同。
+      // 冷启动场景里加载段低帧会把全段逐样本均值显著拉高（Chrome 实测 11.8 vs 页面 8.5），
+      // 必须与页面同口径才可比。
+      let li = 0;
+      while (li < fpsPts.length && fpsPts[li].fps < shownTarget * 0.5) li++;
+      const kept = fpsPts.slice(li);
+      console.log(`  剔除前 ${li} 个加载段采样，剩余 ${kept.length} 个用于复算`);
       // 报告页 perf.html 的「均帧」定义是”每个样本 1000/fps 的算术均值”,
       // 不是 1000/(fps 均值)。帧率波动大时两者能差一倍（Jensen 不等式），
-      // 拿后者当期望会误判。按报告真实定义复算。
-      const frameTimes = fpsPts.map(p => 1000 / p.fps);
+      // 拿后者当期望会误判。按报告真实定义复算（与页面同口径：已剔除加载段）。
+      const ftPts = kept.length ? kept : fpsPts;
+      const frameTimes = ftPts.map(p => 1000 / p.fps);
       const expectFt = frameTimes.length ? mean(frameTimes) : NaN;
-      check('均帧 = 逐样本 1000/fps 的均值（±8%）',
+      check('均帧 = 逐样本 1000/fps 的均值（±8%，剔除加载段）',
         Number.isFinite(shownFt) && Number.isFinite(expectFt)
           && Math.abs(shownFt - expectFt) / expectFt <= 0.08,
         { shownFt, expect: +expectFt.toFixed(1), naive1000OverMean: +(1000 / shownFps).toFixed(1) });
       check('1%Low ≤ 平均 FPS', Number.isFinite(shown1Low) ? shown1Low <= shownFps * 1.02 : true,
         { shown1Low, shownFps });
-      // 低帧占比：剔除开头的加载段后再复算（报告页同样剔除，否则分子分母都含加载段）
-      let li = 0;
-      while (li < fpsPts.length && fpsPts[li].fps < shownTarget * 0.5) li++;
-      const kept = fpsPts.slice(li);
+      // 低帧占比：同上，分母只用非加载段
       const lowPct = kept.length ? kept.filter(p => p.fps < shownTarget * 0.8).length / kept.length * 100 : null;
-      console.log(`  剔除前 ${li} 个加载段采样，剩余 ${kept.length} 个用于复算`);
       check('低帧占比与非加载段复算一致（±3pp）',
         lowPct == null || !Number.isFinite(shownLow) || Math.abs(shownLow - lowPct) <= 3,
         { shownLow, recomputed: lowPct == null ? null : +lowPct.toFixed(1) });

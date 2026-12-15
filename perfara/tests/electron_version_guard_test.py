@@ -29,6 +29,15 @@ spec = importlib.util.spec_from_file_location(
 guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
 
+# 守卫会联网取 Electron EOL 日程。同一份测试在联网机上走「官方日程」分支、
+# 离线机上走「内置表」分支，EOL 版本的拒绝字样不同，导致批量跑偶发 FAIL
+# （2026-12-15 弱网同步的全量回归首次暴露）。这里把网络打桩为不可用，
+# 固定走内置表；官方日程的解析另用纯函数覆盖（见下方 eol_of 用例）。
+def _offline_urlopen(*_a, **_k):
+    raise OSError('测试强制离线：固定走内置 EOL 表')
+
+guard.urllib.request.urlopen = _offline_urlopen
+
 PASS = 0
 FAIL = 0
 
@@ -47,6 +56,10 @@ def check(name, cond, detail=''):
 check('Electron 28 不在已知支持表（应视作 EOL）',
       guard.eol_of('28')[0] is None, guard.eol_of('28'))
 check('Electron 45 有 EOL 日期', bool(guard.eol_of('45')[0]))
+# 联网日程分支用纯函数覆盖：把官方日程直接传进去，不依赖外网。
+check('官方日程能被 eol_of 解析',
+      guard.eol_of('45', [{'version': '45.0.0', 'eolDate': '2027-04-27T00:00:00Z'}]) ==
+      ('2027-04-27', 'official schedule'))
 
 
 # ── 构造最小运行时做端到端守卫测试 ──────────────────────────────────────────
@@ -68,7 +81,8 @@ def make_runtime(root, version, exe_version, with_version_file=True, with_asar=T
     # 补齐运行时文件（内容无关，只查存在）
     for n in ('chrome_100_percent.pak', 'chrome_200_percent.pak', 'd3dcompiler_47.dll',
               'dxcompiler.dll', 'electron_wer.dll', 'ffmpeg.dll', 'icudtl.dat',
-              'resources.pak', 'snapshot_blob.bin', 'v8_context_snapshot.bin',
+              'libEGL.dll', 'libGLESv2.dll', 'resources.pak',
+              'snapshot_blob.bin', 'v8_context_snapshot.bin',
               'vk_swiftshader.dll', 'vk_swiftshader_icd.json', 'vulkan-1.dll'):
         with open(os.path.join(root, n), 'wb') as f:
             f.write(b'x')
@@ -105,7 +119,9 @@ try:
     os.makedirs(r2)
     make_runtime(r2, '28.3.3', '28.3.3')
     rc, out = run_guard(r2)
-    check('EOL 版本被拒绝', rc != 0 and '未 EOL' in out, out)
+    # 固定离线后 28 不在内置表，守卫以「已知 EOL 日期 FAIL」拒绝（联网时才是
+    # 「运行时未 EOL」）；断言按内置表口径，不再随网络可用性漂移。
+    check('EOL 版本被拒绝', rc != 0 and '已知 EOL 日期' in out, out)
 
     # 3. 版本漂移：声明 45，exe 内嵌 28
     r3 = os.path.join(tmp, 'mismatch')
